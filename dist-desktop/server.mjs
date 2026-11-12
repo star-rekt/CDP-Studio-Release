@@ -32,7 +32,7 @@ function ask(prompt, tools, turns = 8, timeoutMs = 3e5, model) {
       ],
       { stdio: ["pipe", "pipe", "pipe"] }
     );
-    let out = "", err = "", killed = false;
+    let out = "", err2 = "", killed = false;
     const timer2 = setTimeout(() => {
       killed = true;
       p.kill("SIGKILL");
@@ -45,12 +45,12 @@ function ask(prompt, tools, turns = 8, timeoutMs = 3e5, model) {
       out += d;
     });
     p.stderr.on("data", (d) => {
-      err += d;
+      err2 += d;
     });
     p.on("error", (e) => done({ ok: false, error: `claude did not start: ${e.message}`, ms: Date.now() - started }));
     p.on("close", (code) => done(code === 0 && out.trim() ? { ok: true, text: out, ms: Date.now() - started } : {
       ok: false,
-      error: killed ? `Claude took longer than ${Math.round(timeoutMs / 1e3)}s and was stopped` : out.trim() || err.trim() || `claude exited ${code} without saying why \u2014 usually transient, try again`,
+      error: killed ? `Claude took longer than ${Math.round(timeoutMs / 1e3)}s and was stopped` : out.trim() || err2.trim() || `claude exited ${code} without saying why \u2014 usually transient, try again`,
       ms: Date.now() - started
     }));
     p.stdin.end(prompt);
@@ -62,8 +62,8 @@ function firstJson(text) {
   const start = body2.indexOf("{");
   if (start < 0) return null;
   let depth = 0, inStr = false, esc = false;
-  for (let i = start; i < body2.length; i++) {
-    const c = body2[i];
+  for (let i2 = start; i2 < body2.length; i2++) {
+    const c = body2[i2];
     if (esc) {
       esc = false;
       continue;
@@ -77,7 +77,7 @@ function firstJson(text) {
     else if (c === "{") depth++;
     else if (c === "}" && --depth === 0) {
       try {
-        return JSON.parse(body2.slice(start, i + 1));
+        return JSON.parse(body2.slice(start, i2 + 1));
       } catch {
         return null;
       }
@@ -220,8 +220,8 @@ async function understand(files, products) {
     } else todo.push(f);
   }
   let failed2;
-  for (let i = 0; i < todo.length; i += 40) {
-    const batch = todo.slice(i, i + 40);
+  for (let i2 = 0; i2 < todo.length; i2 += 40) {
+    const batch = todo.slice(i2, i2 + 40);
     const dir = await mkdtemp(join3(tmpdir(), "understand-"));
     try {
       const rows = [], made = [];
@@ -241,17 +241,17 @@ async function understand(files, products) {
         failed2 = r.ok ? "Claude replied without the file list" : r.error;
         continue;
       }
-      for (const x of said.files) {
-        const f = made[x.n - 1];
-        if (!f || !KINDS.includes(x.kind)) continue;
+      for (const x2 of said.files) {
+        const f = made[x2.n - 1];
+        if (!f || !KINDS.includes(x2.kind)) continue;
         const read2 = {
-          kind: x.kind,
-          product: x.product || void 0,
-          variant: x.variant || void 0,
-          tone: x.tone || void 0,
-          bakedText: !!x.bakedText,
-          orientation: x.orientation,
-          about: x.about
+          kind: x2.kind,
+          product: x2.product || void 0,
+          variant: x2.variant || void 0,
+          tone: x2.tone || void 0,
+          bakedText: !!x2.bakedText,
+          orientation: x2.orientation,
+          about: x2.about
         };
         table[f.file] = read2;
         out.push({ id: f.id, ...read2 });
@@ -331,7 +331,7 @@ var save2 = async (c) => {
   await writeFile3(`${FILE2}.tmp`, JSON.stringify(c, null, 1));
   await rename3(`${FILE2}.tmp`, FILE2);
 };
-var sha = (x) => createHash2("sha256").update(typeof x === "string" ? x : JSON.stringify(x)).digest("hex").slice(0, 16);
+var sha = (x2) => createHash2("sha256").update(typeof x2 === "string" ? x2 : JSON.stringify(x2)).digest("hex").slice(0, 16);
 var summary = (f) => `${f.family}, ${f.w}x${f.h}; ${f.products} product rows; picture slots: ${f.photos} photo, ${f.cutouts} cut-out, ${f.cards} card${f.gifs ? `; ${f.gifs} GIF` : ""} (shapes: ${[...new Set(f.pictures.filter((p) => p.wants !== "thumb").map((p) => p.shape))].join("/") || "none"}); headline room ${f.copy.find((c) => c.role === "headline")?.room ?? "-"} chars`;
 var PROMPT3 = (rows, withImages) => `You are tagging the designer-made templates of a marketing tool by CONCEPT -- the mood and use each one was drawn for -- so a brief can be matched to its nearest one.
 For each template below choose 2 to 4 tags, ONLY from: ${TAGS.join(", ")}.
@@ -353,18 +353,18 @@ async function conceptsFor(templates, opts = {}) {
   const dir = await mkdtemp2(join4(tmpdir2(), "concepts-"));
   try {
     const rows = [];
-    for (const [i, t] of todo.entries()) {
+    for (const [i2, t] of todo.entries()) {
       let thumb = "";
       const png = join4(PUBLIC, "figma-model", t.slug, "figma.png");
       if (opts.images && existsSync2(png)) {
-        thumb = join4(dir, `${i + 1}.png`);
+        thumb = join4(dir, `${i2 + 1}.png`);
         try {
           await run2("sips", ["-Z", "1400", "-s", "format", "png", png, "--out", thumb], { timeout: 6e4 });
         } catch {
           thumb = "";
         }
       }
-      rows.push(`${i + 1}. slug: ${t.slug}
+      rows.push(`${i2 + 1}. slug: ${t.slug}
    name: ${t.name}
    structure: ${summary(t.facts)}
    words: ${t.words.slice(0, 1500)}${thumb ? `
@@ -374,7 +374,7 @@ async function conceptsFor(templates, opts = {}) {
     const said = r.ok ? firstJson(r.text) : null;
     if (!said?.templates) return { tags: out, calls: 1, failed: r.ok ? "Claude replied without the tags" : r.error };
     for (const t of todo) {
-      const tags = (said.templates[t.slug] ?? []).filter((x) => TAGS.includes(x));
+      const tags = (said.templates[t.slug] ?? []).filter((x2) => TAGS.includes(x2));
       if (!tags.length) continue;
       cache.templates[t.slug] = { hash: sha(t.facts), tags };
       out[t.slug] = tags;
@@ -1002,11 +1002,11 @@ function geometry(w, h, parts2, band) {
   const y1 = Math.round(h / 3), y2 = Math.round(h * 2 / 3);
   const near = (c, a, b) => Math.abs(c - a) <= Math.abs(c - b) ? a : b;
   const lines = parts2.map((p) => {
-    const [x, y, pw, ph] = p.box;
-    const cx = Math.round(x + pw / 2), cy = Math.round(y + ph / 2);
+    const [x3, y, pw, ph] = p.box;
+    const cx = Math.round(x3 + pw / 2), cy = Math.round(y + ph / 2);
     const area = pc(pw * ph, w * h);
     const thirds = area >= 4 ? ` \xB7 centre ${cx},${cy} is ${Math.abs(cx - near(cx, x1, x2))}px from the x${near(cx, x1, x2) === x1 ? "\u2153" : "\u2154"} line and ${Math.abs(cx - Math.round(w / 2))}px from the middle` : ` \xB7 centre ${cx},${cy}`;
-    return `- ${p.id} (${p.kind}) x${x} y${y}, ${pw}x${ph}` + (p.size ? `, ${p.size}px type` : "") + (p.within ? `, inside ${p.within}` : "") + ` \xB7 ${area}% of the frame${thirds}` + (p.text ? `
+    return `- ${p.id} (${p.kind}) x${x3} y${y}, ${pw}x${ph}` + (p.size ? `, ${p.size}px type` : "") + (p.within ? `, inside ${p.within}` : "") + ` \xB7 ${area}% of the frame${thirds}` + (p.text ? `
     text: "${p.text}"` : "");
   });
   const clear = band ? `
@@ -1057,11 +1057,11 @@ import { readFile as readFile5 } from "node:fs/promises";
 import { join as join8 } from "node:path";
 var FILE4 = join8(DATA, "media-library.json");
 var KINDS2 = /* @__PURE__ */ new Set(["photo", "product", "brand", "wordmark", "social", "mark", "texture", "video"]);
-var cleanTags = (tags) => Array.isArray(tags) ? [...new Set(tags.map((x) => String(x).trim().toLowerCase()).filter(Boolean))].slice(0, 20) : [];
+var cleanTags = (tags) => Array.isArray(tags) ? [...new Set(tags.map((x2) => String(x2).trim().toLowerCase()).filter(Boolean))].slice(0, 20) : [];
 async function list2() {
   try {
     const value = JSON.parse(await readFile5(FILE4, "utf8"));
-    return Array.isArray(value) ? value.filter((x) => x?.userAdded === true) : [];
+    return Array.isArray(value) ? value.filter((x2) => x2?.userAdded === true) : [];
   } catch (error) {
     if (error.code === "ENOENT") return [];
     throw error;
@@ -1095,7 +1095,7 @@ async function add(input) {
 async function addStored(entries) {
   return change(async () => {
     const items = await list2();
-    const byFile = new Map(items.map((item, i) => [item.file, i]));
+    const byFile = new Map(items.map((item, i2) => [item.file, i2]));
     const added = [];
     for (const e of entries) {
       const ok = /^\/api\/gif\/file\/[0-9a-f]{16}\.(png|jpg)$/.test(e.file) || e.file.startsWith("data:image/svg+xml;base64,") || e.kind === "video" && /^\/api\/gif\/file\/[0-9a-f]{16}\.(mp4|mov|webm)$/.test(e.file);
@@ -1246,7 +1246,7 @@ async function addSource(link) {
   const key = keyOf(link);
   if (!key) throw new Error("That isn\u2019t a Figma file link");
   const now = await sources();
-  if (now.some((x) => x.key === key)) return now;
+  if (now.some((x2) => x2.key === key)) return now;
   const { name } = await api(`/files/${key}?depth=1`);
   const next = [...now, { key, name }];
   await save4(SOURCES, JSON.stringify(next));
@@ -1254,7 +1254,7 @@ async function addSource(link) {
   return next;
 }
 async function removeSource(key) {
-  const next = (await sources()).filter((x) => x.key !== key);
+  const next = (await sources()).filter((x2) => x2.key !== key);
   await save4(SOURCES, JSON.stringify(next));
   return next;
 }
@@ -1268,17 +1268,17 @@ function picturesIn(node, out) {
 }
 async function thumbs(key, items) {
   const groups = /* @__PURE__ */ new Map();
-  for (const i of items) {
-    const scale = [0.05, 0.1, 0.2, 0.3, 0.5, 1].find((x) => x * Math.max(i.w, i.h) >= THUMB) ?? 1;
-    groups.set(scale, [...groups.get(scale) ?? [], i]);
+  for (const i2 of items) {
+    const scale = [0.05, 0.1, 0.2, 0.3, 0.5, 1].find((x2) => x2 * Math.max(i2.w, i2.h) >= THUMB) ?? 1;
+    groups.set(scale, [...groups.get(scale) ?? [], i2]);
   }
   for (const [scale, group] of groups)
     for (let n = 0; n < group.length; n += 50) {
       const part = group.slice(n, n + 50);
       const { images } = await api(
-        `/images/${key}?ids=${encodeURIComponent(part.map((i) => i.node).join(","))}&format=jpg&scale=${scale}`
+        `/images/${key}?ids=${encodeURIComponent(part.map((i2) => i2.node).join(","))}&format=jpg&scale=${scale}`
       );
-      for (const i of part) i.thumb = images[i.node] ?? void 0;
+      for (const i2 of part) i2.thumb = images[i2.node] ?? void 0;
     }
 }
 async function scrape(key) {
@@ -1290,7 +1290,7 @@ async function scrape(key) {
     const { document: document2 } = await api(`/files/${key}`);
     const found = /* @__PURE__ */ new Map();
     picturesIn(document2, found);
-    items = [...found].map(([ref, x]) => ({ id: `${key}-${ref}`, name, ...x }));
+    items = [...found].map(([ref, x2]) => ({ id: `${key}-${ref}`, name, ...x2 }));
   }
   await thumbs(key, items);
   const done = { version, name, at: Date.now(), items };
@@ -1306,17 +1306,17 @@ async function list3() {
   const items = [], refs = /* @__PURE__ */ new Set();
   for (const { key } of all2) {
     const kept = await readFile7(filesOf(key), "utf8").then(JSON.parse, () => null);
-    for (const { node: _, thumb: __, ...i } of kept?.items.filter((x) => x.thumb) ?? [])
-      if (!refs.has(i.id.split("-")[1])) {
-        refs.add(i.id.split("-")[1]);
-        items.push(i);
+    for (const { node: _, thumb: __, ...i2 } of kept?.items.filter((x2) => x2.thumb) ?? [])
+      if (!refs.has(i2.id.split("-")[1])) {
+        refs.add(i2.id.split("-")[1]);
+        items.push(i2);
       }
     if (!scraping.has(key) && Date.now() - (checked.get(key) ?? 0) > 10 * 6e4) {
       checked.set(key, Date.now());
       scraping.set(key, scrape(key).then(
-        (x) => {
+        (x2) => {
           failed.delete(key);
-          return x;
+          return x2;
         },
         (e) => {
           failed.set(key, e instanceof Error ? e.message : String(e));
@@ -1332,7 +1332,7 @@ async function list3() {
 async function thumbOf(id) {
   if (!validId(id)) return null;
   const kept = await readFile7(filesOf(id.split("-")[0]), "utf8").then(JSON.parse, () => null);
-  return kept?.items.find((i) => i.id === id)?.thumb ?? null;
+  return kept?.items.find((i2) => i2.id === id)?.thumb ?? null;
 }
 var links = /* @__PURE__ */ new Map();
 async function original(id) {
@@ -1479,8 +1479,8 @@ async function flush() {
     groups.set(scale, [...groups.get(scale) ?? [], q]);
   }
   for (const [scale, group] of groups)
-    for (let i = 0; i < group.length; i += 50) {
-      const part = group.slice(i, i + 50), ids = part.map((q) => q.item.id);
+    for (let i2 = 0; i2 < group.length; i2 += 50) {
+      const part = group.slice(i2, i2 + 50), ids = part.map((q) => q.item.id);
       try {
         const { images } = await patiently(() => api(
           `/images/${FILE_KEY}?ids=${encodeURIComponent(ids.join(","))}&format=png&scale=${scale}`
@@ -1500,7 +1500,7 @@ async function flush() {
 async function image(id, kind) {
   const path = fileOf(id, kind);
   if (!existsSync6(path)) {
-    const item = (await list4()).items.find((i) => i.id === id);
+    const item = (await list4()).items.find((i2) => i2.id === id);
     if (!item) return null;
     if (kind === "thumb") await new Promise((done) => {
       queue.push({ item, done });
@@ -1621,15 +1621,15 @@ async function cutOut(bytes) {
   const alpha = await sharp(mask, { raw: { width: S, height: S, channels: 1 } }).resize(W, H, { kernel: "lanczos3" }).toColourspace("b-w").extractChannel(0).raw().toBuffer();
   const rgba = Buffer.alloc(W * H * 4);
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
-  for (let i = 0; i < W * H; i++) {
-    rgba[i * 4] = rgb[i * 3];
-    rgba[i * 4 + 1] = rgb[i * 3 + 1];
-    rgba[i * 4 + 2] = rgb[i * 3 + 2];
-    rgba[i * 4 + 3] = alpha[i];
-    if (alpha[i] > 8) {
-      const x = i % W, y = (i - x) / W;
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
+  for (let i2 = 0; i2 < W * H; i2++) {
+    rgba[i2 * 4] = rgb[i2 * 3];
+    rgba[i2 * 4 + 1] = rgb[i2 * 3 + 1];
+    rgba[i2 * 4 + 2] = rgb[i2 * 3 + 2];
+    rgba[i2 * 4 + 3] = alpha[i2];
+    if (alpha[i2] > 8) {
+      const x2 = i2 % W, y = (i2 - x2) / W;
+      if (x2 < x0) x0 = x2;
+      if (x2 > x1) x1 = x2;
       if (y < y0) y0 = y;
       if (y > y1) y1 = y;
     }
@@ -1648,17 +1648,17 @@ import { execFile as execFile4 } from "node:child_process";
 import { readFile as readFile11 } from "node:fs/promises";
 
 // server/gif/timeline.mjs
-var holdOf = (r, i) => r.images[i].hold ?? r.motion.hold;
-var startOf = (r, i) => {
+var holdOf = (r, i2) => r.images[i2].hold ?? r.motion.hold;
+var startOf = (r, i2) => {
   let t = 0;
-  for (let k = 0; k < i; k++) t += holdOf(r, k) + r.motion.move;
+  for (let k = 0; k < i2; k++) t += holdOf(r, k) + r.motion.move;
   return t;
 };
 var durationOf = (r) => {
   const n = r.images.length;
   return startOf(r, n - 1) + holdOf(r, n - 1);
 };
-var hasVideo = (r) => r.images.some((i) => i.kind === "video");
+var hasVideo = (r) => r.images.some((i2) => i2.kind === "video");
 function schedule(r) {
   const { move, fps } = r.motion, n = r.images.length;
   if (hasVideo(r)) {
@@ -1672,8 +1672,8 @@ function schedule(r) {
   }
   const steps = move === 0 ? 0 : Math.max(1, Math.round(move * fps));
   const frames = [];
-  for (let i = 0; i < n; i++) {
-    const t0 = startOf(r, i), hold = holdOf(r, i), tweens = i < n - 1 && steps > 0;
+  for (let i2 = 0; i2 < n; i2++) {
+    const t0 = startOf(r, i2), hold = holdOf(r, i2), tweens = i2 < n - 1 && steps > 0;
     frames.push({ t: t0, span: hold + (tweens ? move / steps : 0) });
     if (tweens) for (let j = 1; j < steps; j++)
       frames.push({ t: t0 + hold + move * j / steps, span: move / steps });
@@ -1710,8 +1710,8 @@ function moments(loops, length) {
       }
   const ts = [...at].sort((a, b) => a - b);
   let carry = 0;
-  return ts.map((t, i) => {
-    const want = ((i + 1 < ts.length ? ts[i + 1] : length) - t) * 100 + carry;
+  return ts.map((t, i2) => {
+    const want = ((i2 + 1 < ts.length ? ts[i2 + 1] : length) - t) * 100 + carry;
     const delayCs = Math.max(2, Math.round(want));
     carry = want - delayCs;
     return { t, delayCs };
@@ -1727,13 +1727,13 @@ var sizeOf = (png) => ({ w: png.readUInt32BE(16), h: png.readUInt32BE(20) });
 function encodeGif(frames, { loop = true, dither = false, transparent = false, ffmpeg = "ffmpeg" } = {}) {
   if (!frames.length) throw new Error("encodeGif: no frames");
   const { w, h } = sizeOf(frames[0].png);
-  frames.forEach((f, i) => {
+  frames.forEach((f, i2) => {
     const s = sizeOf(f.png);
-    if (s.w !== w || s.h !== h) throw new Error(`encodeGif: frame ${i} is ${s.w}x${s.h}, expected ${w}x${h}`);
+    if (s.w !== w || s.h !== h) throw new Error(`encodeGif: frame ${i2} is ${s.w}x${s.h}, expected ${w}x${h}`);
   });
   const dir = mkdtempSync(join15(tmpdir4(), "gif-lab-"));
   try {
-    frames.forEach((f, i) => writeFileSync3(join15(dir, `f${String(i).padStart(4, "0")}.png`), f.png));
+    frames.forEach((f, i2) => writeFileSync3(join15(dir, `f${String(i2).padStart(4, "0")}.png`), f.png));
     const gen = `palettegen=max_colors=256:stats_mode=full${transparent ? ":reserve_transparent=1" : ""}`;
     const use = `paletteuse=dither=${dither ? "bayer:bayer_scale=3" : "none"}:diff_mode=rectangle${transparent ? ":alpha_threshold=128" : ""}`;
     const r = spawnSync(ffmpeg, [
@@ -1810,13 +1810,13 @@ function setDelays(buf, delays) {
 function encodeMp4(frames, { fps = 30, ffmpeg = "ffmpeg" } = {}) {
   if (!frames.length) throw new Error("encodeMp4: no frames");
   const { w, h } = sizeOf(frames[0].png);
-  frames.forEach((f, i) => {
+  frames.forEach((f, i2) => {
     const s = sizeOf(f.png);
-    if (s.w !== w || s.h !== h) throw new Error(`encodeMp4: frame ${i} is ${s.w}x${s.h}, expected ${w}x${h}`);
+    if (s.w !== w || s.h !== h) throw new Error(`encodeMp4: frame ${i2} is ${s.w}x${s.h}, expected ${w}x${h}`);
   });
   const dir = mkdtempSync(join15(tmpdir4(), "mp4-"));
   try {
-    frames.forEach((f, i) => writeFileSync3(join15(dir, `f${String(i).padStart(5, "0")}.png`), f.png));
+    frames.forEach((f, i2) => writeFileSync3(join15(dir, `f${String(i2).padStart(5, "0")}.png`), f.png));
     const vf = w % 2 || h % 2 ? `pad=${w + w % 2}:${h + h % 2}:0:0,fillborders=right=${w % 2}:bottom=${h % 2}:mode=smear` : "null";
     const r = spawnSync(ffmpeg, [
       "-v",
@@ -1893,23 +1893,23 @@ var isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 function only(obj, allowed, path) {
   for (const k of Object.keys(obj)) if (!allowed.includes(k)) fail(path ? `${path}.${k}` : k, "unknown field");
 }
-var pick = (v, list5, dflt, path) => {
-  if (v === void 0) return dflt;
+var pick = (v, list5, dflt2, path) => {
+  if (v === void 0) return dflt2;
   if (!list5.includes(v)) fail(path, `must be one of ${list5.join(" | ")} (got ${JSON.stringify(v)})`);
   return v;
 };
-var num = (v, [lo, hi], dflt, path) => {
-  if (v === void 0) return dflt;
+var num = (v, [lo, hi], dflt2, path) => {
+  if (v === void 0) return dflt2;
   if (typeof v !== "number" || !Number.isFinite(v)) fail(path, `must be a number (got ${JSON.stringify(v)})`);
   return Math.min(hi, Math.max(lo, v));
 };
-var hex = (v, dflt, path) => {
-  if (v === void 0) return dflt;
+var hex = (v, dflt2, path) => {
+  if (v === void 0) return dflt2;
   if (typeof v !== "string" || !HEX.test(v)) fail(path, `must be a #rrggbb colour (got ${JSON.stringify(v)})`);
   return v.toLowerCase();
 };
-function image2(raw, i) {
-  const p = `images[${i}]`;
+function image2(raw, i2) {
+  const p = `images[${i2}]`;
   if (!isObj(raw)) fail(p, "must be an object");
   only(raw, ["src", "kind", "start", "loop", "background", "bgColor", "shadow", "shadowOpts", "fit", "scale", "dx", "dy", "focus", "hold"], p);
   const focus = raw.focus ?? {};
@@ -1991,14 +1991,14 @@ function validate(raw) {
   const gaps = raw.images.length - 1, named = m.transitions ?? [];
   if (!Array.isArray(named)) fail("motion.transitions", "must be a list");
   if (named.length && named.length !== gaps) fail("motion.transitions", `needs one per gap between clips (${gaps}), got ${named.length}`);
-  motion.transitions = Array.from({ length: gaps }, (_, i) => pick(named[i], TRANSITIONS, transition, `motion.transitions[${i}]`));
+  motion.transitions = Array.from({ length: gaps }, (_, i2) => pick(named[i2], TRANSITIONS, transition, `motion.transitions[${i2}]`));
   const ind = raw.indicator ?? {};
   only(ind, ["type", "colors", "position"], "indicator");
   const colors = ind.colors ?? [];
   if (!Array.isArray(colors)) fail("indicator.colors", "must be a list");
   const indicator = {
     type: pick(ind.type, INDICATORS, "none", "indicator.type"),
-    colors: colors.map((x, i) => hex(x, void 0, `indicator.colors[${i}]`)),
+    colors: colors.map((x2, i2) => hex(x2, void 0, `indicator.colors[${i2}]`)),
     position: pick(ind.position, ["below-slot", "above-slot"], "below-slot", "indicator.position")
   };
   if (indicator.type === "swatches" && indicator.colors.length !== raw.images.length)
@@ -2022,8 +2022,8 @@ function validate(raw) {
 }
 function framesFor(r) {
   const n = r.images.length, { move, fps, hold } = r.motion;
-  const holds = r.images.reduce((a, i) => a + (i.hold ?? hold), 0);
-  if (r.images.some((i) => i.kind === "video")) return Math.round((holds + (n - 1) * move) * fps);
+  const holds = r.images.reduce((a, i2) => a + (i2.hold ?? hold), 0);
+  if (r.images.some((i2) => i2.kind === "video")) return Math.round((holds + (n - 1) * move) * fps);
   const steps = move === 0 ? 0 : Math.max(1, Math.round(move * fps));
   return n + (n - 1) * Math.max(0, steps - 1);
 }
@@ -2080,8 +2080,8 @@ var BOOT = "new Promise(r => { const t = () => document.documentElement.dataset.
 async function renderGif(recipe, opts) {
   const started = Date.now();
   const r = validate(recipe);
-  for (const i of r.images) if (i.background === "cutout" && !hasAlpha(opts.files(i.src)))
-    throw new Error(`renderGif: ${i.src} is a cut-out but has no alpha: key its background out first`);
+  for (const i2 of r.images) if (i2.background === "cutout" && !hasAlpha(opts.files(i2.src)))
+    throw new Error(`renderGif: ${i2.src} is a cut-out but has no alpha: key its background out first`);
   if (r.canvas.background.type === "none") throw new Error("renderGif: a transparent canvas is not available in the app");
   const pictures = /* @__PURE__ */ new Map();
   const named = (src) => {
@@ -2092,7 +2092,7 @@ async function renderGif(recipe, opts) {
   const drawn = {
     ...r,
     canvas: { ...r.canvas, background: r.canvas.background.type === "image" ? { ...r.canvas.background, value: named(r.canvas.background.value) } : r.canvas.background },
-    images: r.images.map((i) => ({ ...i, src: named(i.src) })),
+    images: r.images.map((i2) => ({ ...i2, src: named(i2.src) })),
     static: r.static.map((s) => s.src ? { ...s, src: named(s.src) } : s)
   };
   const server2 = await serve(opts.assets, pictures);
@@ -2197,13 +2197,13 @@ var gifOfSlot = (session, assetId, slotId, opts, deps = { page: openPage }) => o
     const moving = found.recipes.filter((r) => r.images.length > 1 || hasVideo(r));
     if (!moving.length) throw new Error(`every GIF in ${slotId} is one picture: a still, not a GIF`);
     const { seconds, capped } = loopLength(moving.map(durationOf));
-    const { x, y, w: width, h: height } = found.box;
+    const { x: x2, y, w: width, h: height } = found.box;
     if (opts.as === "mp4" || moving.some(hasVideo)) {
       const pngs = [];
       for (let k = 0, n = Math.max(1, Math.round(seconds * MP4_FPS)); k < n; k++) {
         const t = Math.round(k / MP4_FPS * 1e4) / 1e4;
         await page.eval(`window.__gifTime(${t}).then(() => true)`, { ms: 15e3, what: `the page did not set the slot to ${t}s` });
-        pngs.push({ png: await page.screenshot({ clip: { x, y, width, height, scale: 1 }, ms: 15e3, what: `frame at ${t}s was not captured` }) });
+        pngs.push({ png: await page.screenshot({ clip: { x: x2, y, width, height, scale: 1 }, ms: 15e3, what: `frame at ${t}s was not captured` }) });
       }
       return { mp4: encodeMp4(pngs, { fps: MP4_FPS, ffmpeg: FFMPEG }), seconds, capped, frames: pngs.length, box: found.box };
     }
@@ -2212,11 +2212,11 @@ var gifOfSlot = (session, assetId, slotId, opts, deps = { page: openPage }) => o
     for (const m of when) {
       await page.eval(`window.__gifTime(${m.t}).then(() => true)`, { ms: 15e3, what: `the page did not set the GIFs to ${m.t}s` });
       frames.push({
-        png: await page.screenshot({ clip: { x, y, width, height, scale: 1 }, ms: 15e3, what: `frame at ${m.t}s was not captured` }),
+        png: await page.screenshot({ clip: { x: x2, y, width, height, scale: 1 }, ms: 15e3, what: `frame at ${m.t}s was not captured` }),
         delayCs: m.delayCs
       });
     }
-    const dither = found.recipes.some((r) => r.images.some((i) => i.background === "retain"));
+    const dither = found.recipes.some((r) => r.images.some((i2) => i2.background === "retain"));
     return { gif: encodeGif(frames, { loop: true, dither, ffmpeg: FFMPEG }), seconds, capped, frames: frames.length, box: found.box };
   } catch (e) {
     const said = page.stderr().trim().split("\n").slice(-1)[0];
@@ -2336,11 +2336,11 @@ async function exportCampaign(session, name, assets, origin, onProgress, revisio
   const fonts = /* @__PURE__ */ new Set();
   const want = /* @__PURE__ */ new Map();
   let done = 0;
-  const queue3 = assets.map((a, i) => ({ a, i }));
+  const queue3 = assets.map((a, i2) => ({ a, i: i2 }));
   await Promise.all(Array.from({ length: Math.min(4, queue3.length) }, async () => {
     for (let job = queue3.shift(); job; job = queue3.shift()) {
-      const { a, i } = job;
-      const file2 = join18(dir, "reference", `${nameFor(a, i)}.png`);
+      const { a, i: i2 } = job;
+      const file2 = join18(dir, "reference", `${nameFor(a, i2)}.png`);
       const url = `${origin}/?shot=${encodeURIComponent(a.id)}&s=${encodeURIComponent(session)}`;
       const how = { small: false, svg: true, layers: true };
       let shot = await shoot(url, a.size[0], a.size[1], file2, how);
@@ -2348,13 +2348,13 @@ async function exportCampaign(session, name, assets, origin, onProgress, revisio
         shot = await shoot(url, a.size[0], a.size[1], file2, how);
       if (!shot.ok) failed2.push({ id: a.id, why: shot.error });
       else {
-        if (shot.svg) await writeFile9(join18(dir, "editable", `${nameFor(a, i)}.svg`), shot.svg);
+        if (shot.svg) await writeFile9(join18(dir, "editable", `${nameFor(a, i2)}.svg`), shot.svg);
         const got = shot.layers;
         for (const f of got?.fonts ?? []) fonts.add(f);
         const used = (got?.layers ?? []).map((l) => bundledImage(l, want));
         index.push({
-          file: `editable/${nameFor(a, i)}.svg`,
-          reference: `reference/${nameFor(a, i)}.png`,
+          file: `editable/${nameFor(a, i2)}.svg`,
+          reference: `reference/${nameFor(a, i2)}.png`,
           assetId: a.id,
           format: a.format,
           label: a.label,
@@ -2362,11 +2362,11 @@ async function exportCampaign(session, name, assets, origin, onProgress, revisio
           photograph: a.media?.photo ?? null
         });
         build.push({
-          frame: nameFor(a, i),
+          frame: nameFor(a, i2),
           assetId: a.id,
           width: shot.w,
           height: shot.h,
-          reference: `reference/${nameFor(a, i)}.png`,
+          reference: `reference/${nameFor(a, i2)}.png`,
           layers: used
         });
       }
@@ -2459,7 +2459,7 @@ ONE WAY ONLY
   const zip = await zipUp(dir).catch(() => void 0);
   return { dir, zip, files: index.length, failed: failed2, brief, ms: Date.now() - started };
 }
-var clip = (g) => g.as === "video" || g.images.some((i) => i.kind === "video") || g.behind?.kind === "gif" && clip(g.behind.gif);
+var clip = (g) => g.as === "video" || g.images.some((i2) => i2.kind === "video") || g.behind?.kind === "gif" && clip(g.behind.gif);
 var moves = (g) => g.images.length > 1 || clip(g) || g.behind?.kind === "gif" && moves(g.behind.gif);
 async function pngZip(session, name, assets, origin, deps = { shoot, gif: (asset, slot, as) => gifOfSlot(session, asset.id, slot, { origin, size: asset.size, as }) }) {
   const scratch = await mkdtemp3(join18(tmpdir6(), "sac-png-"));
@@ -2976,7 +2976,7 @@ async function fitLines(lines) {
   if (!r.ok) return { lines: out, calls: 1, error: r.error };
   const got = firstJson(r.text)?.lines ?? [];
   for (const l of todo) {
-    const f = got.find((x) => x?.id === l.id);
+    const f = got.find((x2) => x2?.id === l.id);
     if (!f?.text?.trim() || f.text.length > l.max) continue;
     const fitted = { id: l.id, text: f.text.trim(), reworded: !!f.reworded };
     cache[keyOf2(l)] = fitted;
@@ -2986,27 +2986,737 @@ async function fitLines(lines) {
   return { lines: out, calls: 1 };
 }
 
-// server/index.ts
-import { strToU8, zipSync } from "fflate";
+// ../CDP-Studio/node_modules/fflate/esm/index.mjs
+import { createRequire as createRequire3 } from "module";
+var require2 = createRequire3("/");
+var Worker;
+try {
+  Worker = require2("worker_threads").Worker;
+} catch (e) {
+}
+var u8 = Uint8Array;
+var u16 = Uint16Array;
+var i32 = Int32Array;
+var fleb = new u8([
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  2,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  3,
+  4,
+  4,
+  4,
+  4,
+  5,
+  5,
+  5,
+  5,
+  0,
+  /* unused */
+  0,
+  0,
+  /* impossible */
+  0
+]);
+var fdeb = new u8([
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  2,
+  2,
+  3,
+  3,
+  4,
+  4,
+  5,
+  5,
+  6,
+  6,
+  7,
+  7,
+  8,
+  8,
+  9,
+  9,
+  10,
+  10,
+  11,
+  11,
+  12,
+  12,
+  13,
+  13,
+  /* unused */
+  0,
+  0
+]);
+var clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
+var freb = function(eb, start) {
+  var b = new u16(31);
+  for (var i2 = 0; i2 < 31; ++i2) {
+    b[i2] = start += 1 << eb[i2 - 1];
+  }
+  var r = new i32(b[30]);
+  for (var i2 = 1; i2 < 30; ++i2) {
+    for (var j = b[i2]; j < b[i2 + 1]; ++j) {
+      r[j] = j - b[i2] << 5 | i2;
+    }
+  }
+  return { b, r };
+};
+var _a = freb(fleb, 2);
+var fl = _a.b;
+var revfl = _a.r;
+fl[28] = 258, revfl[258] = 28;
+var _b = freb(fdeb, 0);
+var fd = _b.b;
+var revfd = _b.r;
+var rev = new u16(32768);
+for (i = 0; i < 32768; ++i) {
+  x = (i & 43690) >> 1 | (i & 21845) << 1;
+  x = (x & 52428) >> 2 | (x & 13107) << 2;
+  x = (x & 61680) >> 4 | (x & 3855) << 4;
+  rev[i] = ((x & 65280) >> 8 | (x & 255) << 8) >> 1;
+}
+var x;
+var i;
+var hMap = (function(cd, mb, r) {
+  var s = cd.length;
+  var i2 = 0;
+  var l = new u16(mb);
+  for (; i2 < s; ++i2) {
+    if (cd[i2])
+      ++l[cd[i2] - 1];
+  }
+  var le = new u16(mb);
+  for (i2 = 1; i2 < mb; ++i2) {
+    le[i2] = le[i2 - 1] + l[i2 - 1] << 1;
+  }
+  var co;
+  if (r) {
+    co = new u16(1 << mb);
+    var rvb = 15 - mb;
+    for (i2 = 0; i2 < s; ++i2) {
+      if (cd[i2]) {
+        var sv = i2 << 4 | cd[i2];
+        var r_1 = mb - cd[i2];
+        var v = le[cd[i2] - 1]++ << r_1;
+        for (var m = v | (1 << r_1) - 1; v <= m; ++v) {
+          co[rev[v] >> rvb] = sv;
+        }
+      }
+    }
+  } else {
+    co = new u16(s);
+    for (i2 = 0; i2 < s; ++i2) {
+      if (cd[i2]) {
+        co[i2] = rev[le[cd[i2] - 1]++] >> 15 - cd[i2];
+      }
+    }
+  }
+  return co;
+});
+var flt = new u8(288);
+for (i = 0; i < 144; ++i)
+  flt[i] = 8;
+var i;
+for (i = 144; i < 256; ++i)
+  flt[i] = 9;
+var i;
+for (i = 256; i < 280; ++i)
+  flt[i] = 7;
+var i;
+for (i = 280; i < 288; ++i)
+  flt[i] = 8;
+var i;
+var fdt = new u8(32);
+for (i = 0; i < 32; ++i)
+  fdt[i] = 5;
+var i;
+var flm = /* @__PURE__ */ hMap(flt, 9, 0);
+var fdm = /* @__PURE__ */ hMap(fdt, 5, 0);
+var shft = function(p) {
+  return (p + 7) / 8 | 0;
+};
+var slc = function(v, s, e) {
+  if (s == null || s < 0)
+    s = 0;
+  if (e == null || e > v.length)
+    e = v.length;
+  return new u8(v.subarray(s, e));
+};
+var ec = [
+  "unexpected EOF",
+  "invalid block type",
+  "invalid length/literal",
+  "invalid distance",
+  "stream finished",
+  "no stream handler",
+  ,
+  "no callback",
+  "invalid UTF-8 data",
+  "extra field too long",
+  "date not in range 1980-2099",
+  "filename too long",
+  "stream finishing",
+  "invalid zip data"
+  // determined by unknown compression method
+];
+var err = function(ind, msg, nt) {
+  var e = new Error(msg || ec[ind]);
+  e.code = ind;
+  if (Error.captureStackTrace)
+    Error.captureStackTrace(e, err);
+  if (!nt)
+    throw e;
+  return e;
+};
+var wbits = function(d, p, v) {
+  v <<= p & 7;
+  var o = p / 8 | 0;
+  d[o] |= v;
+  d[o + 1] |= v >> 8;
+};
+var wbits16 = function(d, p, v) {
+  v <<= p & 7;
+  var o = p / 8 | 0;
+  d[o] |= v;
+  d[o + 1] |= v >> 8;
+  d[o + 2] |= v >> 16;
+};
+var hTree = function(d, mb) {
+  var t = [];
+  for (var i2 = 0; i2 < d.length; ++i2) {
+    if (d[i2])
+      t.push({ s: i2, f: d[i2] });
+  }
+  var s = t.length;
+  var t2 = t.slice();
+  if (!s)
+    return { t: et, l: 0 };
+  if (s == 1) {
+    var v = new u8(t[0].s + 1);
+    v[t[0].s] = 1;
+    return { t: v, l: 1 };
+  }
+  t.sort(function(a, b) {
+    return a.f - b.f;
+  });
+  t.push({ s: -1, f: 25001 });
+  var l = t[0], r = t[1], i0 = 0, i1 = 1, i22 = 2;
+  t[0] = { s: -1, f: l.f + r.f, l, r };
+  while (i1 != s - 1) {
+    l = t[t[i0].f < t[i22].f ? i0++ : i22++];
+    r = t[i0 != i1 && t[i0].f < t[i22].f ? i0++ : i22++];
+    t[i1++] = { s: -1, f: l.f + r.f, l, r };
+  }
+  var maxSym = t2[0].s;
+  for (var i2 = 1; i2 < s; ++i2) {
+    if (t2[i2].s > maxSym)
+      maxSym = t2[i2].s;
+  }
+  var tr = new u16(maxSym + 1);
+  var mbt = ln(t[i1 - 1], tr, 0);
+  if (mbt > mb) {
+    var i2 = 0, dt = 0;
+    var lft = mbt - mb, cst = 1 << lft;
+    t2.sort(function(a, b) {
+      return tr[b.s] - tr[a.s] || a.f - b.f;
+    });
+    for (; i2 < s; ++i2) {
+      var i2_1 = t2[i2].s;
+      if (tr[i2_1] > mb) {
+        dt += cst - (1 << mbt - tr[i2_1]);
+        tr[i2_1] = mb;
+      } else
+        break;
+    }
+    dt >>= lft;
+    while (dt > 0) {
+      var i2_2 = t2[i2].s;
+      if (tr[i2_2] < mb)
+        dt -= 1 << mb - tr[i2_2]++ - 1;
+      else
+        ++i2;
+    }
+    for (; i2 >= 0 && dt; --i2) {
+      var i2_3 = t2[i2].s;
+      if (tr[i2_3] == mb) {
+        --tr[i2_3];
+        ++dt;
+      }
+    }
+    mbt = mb;
+  }
+  return { t: new u8(tr), l: mbt };
+};
+var ln = function(n, l, d) {
+  return n.s == -1 ? Math.max(ln(n.l, l, d + 1), ln(n.r, l, d + 1)) : l[n.s] = d;
+};
+var lc = function(c) {
+  var s = c.length;
+  while (s && !c[--s])
+    ;
+  var cl = new u16(++s);
+  var cli = 0, cln = c[0], cls = 1;
+  var w = function(v) {
+    cl[cli++] = v;
+  };
+  for (var i2 = 1; i2 <= s; ++i2) {
+    if (c[i2] == cln && i2 != s)
+      ++cls;
+    else {
+      if (!cln && cls > 2) {
+        for (; cls > 138; cls -= 138)
+          w(32754);
+        if (cls > 2) {
+          w(cls > 10 ? cls - 11 << 5 | 28690 : cls - 3 << 5 | 12305);
+          cls = 0;
+        }
+      } else if (cls > 3) {
+        w(cln), --cls;
+        for (; cls > 6; cls -= 6)
+          w(8304);
+        if (cls > 2)
+          w(cls - 3 << 5 | 8208), cls = 0;
+      }
+      while (cls--)
+        w(cln);
+      cls = 1;
+      cln = c[i2];
+    }
+  }
+  return { c: cl.subarray(0, cli), n: s };
+};
+var clen = function(cf, cl) {
+  var l = 0;
+  for (var i2 = 0; i2 < cl.length; ++i2)
+    l += cf[i2] * cl[i2];
+  return l;
+};
+var wfblk = function(out, pos, dat) {
+  var s = dat.length;
+  var o = shft(pos + 2);
+  out[o] = s & 255;
+  out[o + 1] = s >> 8;
+  out[o + 2] = out[o] ^ 255;
+  out[o + 3] = out[o + 1] ^ 255;
+  for (var i2 = 0; i2 < s; ++i2)
+    out[o + i2 + 4] = dat[i2];
+  return (o + 4 + s) * 8;
+};
+var wblk = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
+  wbits(out, p++, final);
+  ++lf[256];
+  var _a2 = hTree(lf, 15), dlt = _a2.t, mlb = _a2.l;
+  var _b2 = hTree(df, 15), ddt = _b2.t, mdb = _b2.l;
+  var _c = lc(dlt), lclt = _c.c, nlc = _c.n;
+  var _d = lc(ddt), lcdt = _d.c, ndc = _d.n;
+  var lcfreq = new u16(19);
+  for (var i2 = 0; i2 < lclt.length; ++i2)
+    ++lcfreq[lclt[i2] & 31];
+  for (var i2 = 0; i2 < lcdt.length; ++i2)
+    ++lcfreq[lcdt[i2] & 31];
+  var _e = hTree(lcfreq, 7), lct = _e.t, mlcb = _e.l;
+  var nlcc = 19;
+  for (; nlcc > 4 && !lct[clim[nlcc - 1]]; --nlcc)
+    ;
+  var flen = bl + 5 << 3;
+  var ftlen = clen(lf, flt) + clen(df, fdt) + eb;
+  var dtlen = clen(lf, dlt) + clen(df, ddt) + eb + 14 + 3 * nlcc + clen(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
+  if (bs >= 0 && flen <= ftlen && flen <= dtlen)
+    return wfblk(out, p, dat.subarray(bs, bs + bl));
+  var lm, ll, dm, dl;
+  wbits(out, p, 1 + (dtlen < ftlen)), p += 2;
+  if (dtlen < ftlen) {
+    lm = hMap(dlt, mlb, 0), ll = dlt, dm = hMap(ddt, mdb, 0), dl = ddt;
+    var llm = hMap(lct, mlcb, 0);
+    wbits(out, p, nlc - 257);
+    wbits(out, p + 5, ndc - 1);
+    wbits(out, p + 10, nlcc - 4);
+    p += 14;
+    for (var i2 = 0; i2 < nlcc; ++i2)
+      wbits(out, p + 3 * i2, lct[clim[i2]]);
+    p += 3 * nlcc;
+    var lcts = [lclt, lcdt];
+    for (var it = 0; it < 2; ++it) {
+      var clct = lcts[it];
+      for (var i2 = 0; i2 < clct.length; ++i2) {
+        var len = clct[i2] & 31;
+        wbits(out, p, llm[len]), p += lct[len];
+        if (len > 15)
+          wbits(out, p, clct[i2] >> 5 & 127), p += clct[i2] >> 12;
+      }
+    }
+  } else {
+    lm = flm, ll = flt, dm = fdm, dl = fdt;
+  }
+  for (var i2 = 0; i2 < li; ++i2) {
+    var sym = syms[i2];
+    if (sym > 255) {
+      var len = sym >> 18 & 31;
+      wbits16(out, p, lm[len + 257]), p += ll[len + 257];
+      if (len > 7)
+        wbits(out, p, sym >> 23 & 31), p += fleb[len];
+      var dst = sym & 31;
+      wbits16(out, p, dm[dst]), p += dl[dst];
+      if (dst > 3)
+        wbits16(out, p, sym >> 5 & 8191), p += fdeb[dst];
+    } else {
+      wbits16(out, p, lm[sym]), p += ll[sym];
+    }
+  }
+  wbits16(out, p, lm[256]);
+  return p + ll[256];
+};
+var deo = /* @__PURE__ */ new i32([65540, 131080, 131088, 131104, 262176, 1048704, 1048832, 2114560, 2117632]);
+var et = /* @__PURE__ */ new u8(0);
+var dflt = function(dat, lvl, plvl, pre, post, st) {
+  var s = st.z || dat.length;
+  var o = new u8(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
+  var w = o.subarray(pre, o.length - post);
+  var lst = st.l;
+  var pos = (st.r || 0) & 7;
+  if (lvl) {
+    if (pos)
+      w[0] = st.r >> 3;
+    var opt = deo[lvl - 1];
+    var n = opt >> 13, c = opt & 8191;
+    var msk_1 = (1 << plvl) - 1;
+    var prev = st.p || new u16(32768), head = st.h || new u16(msk_1 + 1);
+    var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
+    var hsh = function(i3) {
+      return (dat[i3] ^ dat[i3 + 1] << bs1_1 ^ dat[i3 + 2] << bs2_1) & msk_1;
+    };
+    var syms = new i32(25e3);
+    var lf = new u16(288), df = new u16(32);
+    var lc_1 = 0, eb = 0, i2 = st.i || 0, li = 0, wi = st.w || 0, bs = 0;
+    for (; i2 + 2 < s; ++i2) {
+      var hv = hsh(i2);
+      var imod = i2 & 32767, pimod = head[hv];
+      prev[imod] = pimod;
+      head[hv] = imod;
+      if (wi <= i2) {
+        var rem = s - i2;
+        if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
+          pos = wblk(dat, w, 0, syms, lf, df, eb, li, bs, i2 - bs, pos);
+          li = lc_1 = eb = 0, bs = i2;
+          for (var j = 0; j < 286; ++j)
+            lf[j] = 0;
+          for (var j = 0; j < 30; ++j)
+            df[j] = 0;
+        }
+        var l = 2, d = 0, ch_1 = c, dif = imod - pimod & 32767;
+        if (rem > 2 && hv == hsh(i2 - dif)) {
+          var maxn = Math.min(n, rem) - 1;
+          var maxd = Math.min(32767, i2);
+          var ml = Math.min(258, rem);
+          while (dif <= maxd && --ch_1 && imod != pimod) {
+            if (dat[i2 + l] == dat[i2 + l - dif]) {
+              var nl = 0;
+              for (; nl < ml && dat[i2 + nl] == dat[i2 + nl - dif]; ++nl)
+                ;
+              if (nl > l) {
+                l = nl, d = dif;
+                if (nl > maxn)
+                  break;
+                var mmd = Math.min(dif, nl - 2);
+                var md = 0;
+                for (var j = 0; j < mmd; ++j) {
+                  var ti = i2 - dif + j & 32767;
+                  var pti = prev[ti];
+                  var cd = ti - pti & 32767;
+                  if (cd > md)
+                    md = cd, pimod = ti;
+                }
+              }
+            }
+            imod = pimod, pimod = prev[imod];
+            dif += imod - pimod & 32767;
+          }
+        }
+        if (d) {
+          syms[li++] = 268435456 | revfl[l] << 18 | revfd[d];
+          var lin = revfl[l] & 31, din = revfd[d] & 31;
+          eb += fleb[lin] + fdeb[din];
+          ++lf[257 + lin];
+          ++df[din];
+          wi = i2 + l;
+          ++lc_1;
+        } else {
+          syms[li++] = dat[i2];
+          ++lf[dat[i2]];
+        }
+      }
+    }
+    for (i2 = Math.max(i2, wi); i2 < s; ++i2) {
+      syms[li++] = dat[i2];
+      ++lf[dat[i2]];
+    }
+    pos = wblk(dat, w, lst, syms, lf, df, eb, li, bs, i2 - bs, pos);
+    if (!lst) {
+      st.r = pos & 7 | w[pos / 8 | 0] << 3;
+      pos -= 7;
+      st.h = head, st.p = prev, st.i = i2, st.w = wi;
+    }
+  } else {
+    for (var i2 = st.w || 0; i2 < s + lst; i2 += 65535) {
+      var e = i2 + 65535;
+      if (e >= s) {
+        w[pos / 8 | 0] = lst;
+        e = s;
+      }
+      pos = wfblk(w, pos + 1, dat.subarray(i2, e));
+    }
+    st.i = s;
+  }
+  return slc(o, 0, pre + shft(pos) + post);
+};
+var crct = /* @__PURE__ */ (function() {
+  var t = new Int32Array(256);
+  for (var i2 = 0; i2 < 256; ++i2) {
+    var c = i2, k = 9;
+    while (--k)
+      c = (c & 1 && -306674912) ^ c >>> 1;
+    t[i2] = c;
+  }
+  return t;
+})();
+var crc = function() {
+  var c = -1;
+  return {
+    p: function(d) {
+      var cr = c;
+      for (var i2 = 0; i2 < d.length; ++i2)
+        cr = crct[cr & 255 ^ d[i2]] ^ cr >>> 8;
+      c = cr;
+    },
+    d: function() {
+      return ~c;
+    }
+  };
+};
+var dopt = function(dat, opt, pre, post, st) {
+  if (!st) {
+    st = { l: 1 };
+    if (opt.dictionary) {
+      var dict = opt.dictionary.subarray(-32768);
+      var newDat = new u8(dict.length + dat.length);
+      newDat.set(dict);
+      newDat.set(dat, dict.length);
+      dat = newDat;
+      st.w = dict.length;
+    }
+  }
+  return dflt(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
+};
+var mrg = function(a, b) {
+  var o = {};
+  for (var k in a)
+    o[k] = a[k];
+  for (var k in b)
+    o[k] = b[k];
+  return o;
+};
+var wbytes = function(d, b, v) {
+  for (; v; ++b)
+    d[b] = v, v >>>= 8;
+};
+function deflateSync(data, opts) {
+  return dopt(data, opts || {}, 0, 0);
+}
+var fltn = function(d, p, t, o) {
+  for (var k in d) {
+    var val = d[k], n = p + k, op = o;
+    if (Array.isArray(val))
+      op = mrg(o, val[1]), val = val[0];
+    if (val instanceof u8)
+      t[n] = [val, op];
+    else {
+      t[n += "/"] = [new u8(0), op];
+      fltn(val, n, t, o);
+    }
+  }
+};
+var te = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
+var td = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
+var tds = 0;
+try {
+  td.decode(et, { stream: true });
+  tds = 1;
+} catch (e) {
+}
+function strToU8(str, latin1) {
+  if (latin1) {
+    var ar_1 = new u8(str.length);
+    for (var i2 = 0; i2 < str.length; ++i2)
+      ar_1[i2] = str.charCodeAt(i2);
+    return ar_1;
+  }
+  if (te)
+    return te.encode(str);
+  var l = str.length;
+  var ar = new u8(str.length + (str.length >> 1));
+  var ai = 0;
+  var w = function(v) {
+    ar[ai++] = v;
+  };
+  for (var i2 = 0; i2 < l; ++i2) {
+    if (ai + 5 > ar.length) {
+      var n = new u8(ai + 8 + (l - i2 << 1));
+      n.set(ar);
+      ar = n;
+    }
+    var c = str.charCodeAt(i2);
+    if (c < 128 || latin1)
+      w(c);
+    else if (c < 2048)
+      w(192 | c >> 6), w(128 | c & 63);
+    else if (c > 55295 && c < 57344)
+      c = 65536 + (c & 1023 << 10) | str.charCodeAt(++i2) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
+    else
+      w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
+  }
+  return slc(ar, 0, ai);
+}
+var exfl = function(ex) {
+  var le = 0;
+  if (ex) {
+    for (var k in ex) {
+      var l = ex[k].length;
+      if (l > 65535)
+        err(9);
+      le += l + 4;
+    }
+  }
+  return le;
+};
+var wzh = function(d, b, f, fn, u, c, ce, co) {
+  var fl2 = fn.length, ex = f.extra, col = co && co.length;
+  var exl = exfl(ex);
+  wbytes(d, b, ce != null ? 33639248 : 67324752), b += 4;
+  if (ce != null)
+    d[b++] = 20, d[b++] = f.os;
+  d[b] = 20, b += 2;
+  d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u && 8;
+  d[b++] = f.compression & 255, d[b++] = f.compression >> 8;
+  var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
+  if (y < 0 || y > 119)
+    err(10);
+  wbytes(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
+  if (c != -1) {
+    wbytes(d, b, f.crc);
+    wbytes(d, b + 4, c < 0 ? -c - 2 : c);
+    wbytes(d, b + 8, f.size);
+  }
+  wbytes(d, b + 12, fl2);
+  wbytes(d, b + 14, exl), b += 16;
+  if (ce != null) {
+    wbytes(d, b, col);
+    wbytes(d, b + 6, f.attrs);
+    wbytes(d, b + 10, ce), b += 14;
+  }
+  d.set(fn, b);
+  b += fl2;
+  if (exl) {
+    for (var k in ex) {
+      var exf = ex[k], l = exf.length;
+      wbytes(d, b, +k);
+      wbytes(d, b + 2, l);
+      d.set(exf, b + 4), b += 4 + l;
+    }
+  }
+  if (col)
+    d.set(co, b), b += col;
+  return b;
+};
+var wzf = function(o, b, c, d, e) {
+  wbytes(o, b, 101010256);
+  wbytes(o, b + 8, c);
+  wbytes(o, b + 10, c);
+  wbytes(o, b + 12, d);
+  wbytes(o, b + 16, e);
+};
+function zipSync(data, opts) {
+  if (!opts)
+    opts = {};
+  var r = {};
+  var files = [];
+  fltn(data, "", r, opts);
+  var o = 0;
+  var tot = 0;
+  for (var fn in r) {
+    var _a2 = r[fn], file2 = _a2[0], p = _a2[1];
+    var compression = p.level == 0 ? 0 : 8;
+    var f = strToU8(fn), s = f.length;
+    var com = p.comment, m = com && strToU8(com), ms = m && m.length;
+    var exl = exfl(p.extra);
+    if (s > 65535)
+      err(11);
+    var d = compression ? deflateSync(file2, p) : file2, l = d.length;
+    var c = crc();
+    c.p(file2);
+    files.push(mrg(p, {
+      size: file2.length,
+      crc: c.d(),
+      c: d,
+      f,
+      m,
+      u: s != fn.length || m && com.length != ms,
+      o,
+      compression
+    }));
+    o += 30 + s + exl + l;
+    tot += 76 + 2 * (s + exl) + (ms || 0) + l;
+  }
+  var out = new u8(tot + 22), oe = o, cdl = tot - o;
+  for (var i2 = 0; i2 < files.length; ++i2) {
+    var f = files[i2];
+    wzh(out, f.o, f, f.f, f.u, f.c.length);
+    var badd = 30 + f.f.length + exfl(f.extra);
+    out.set(f.c, f.o + badd);
+    wzh(out, o, f, f.f, f.u, f.c.length, f.o, f.m), o += 16 + badd + (f.m ? f.m.length : 0);
+  }
+  wzf(out, o, files.length, cdl, oe);
+  return out;
+}
 
 // server/planCampaign.ts
 import { createHash as createHash5 } from "node:crypto";
 import { readFile as readFile14 } from "node:fs/promises";
 import { join as join22 } from "node:path";
-var PROMPT5 = (x) => `Assign a marketing campaign's pictures to its slots. You are a classifier: answer with ids only.
+var PROMPT5 = (x2) => `Assign a marketing campaign's pictures to its slots. You are a classifier: answer with ids only.
 
 Files (L = lifestyle photo, P = product shot):
-${x.files.map((f, i) => `${i}. ${f.kind === "product" ? "P" : "L"} ${f.orientation ?? "?"}${f.product ? ` product="${f.product}"` : ""}${f.about ? ` shows="${f.about.slice(0, 80)}"` : ""}`).join("\n")}
+${x2.files.map((f, i2) => `${i2}. ${f.kind === "product" ? "P" : "L"} ${f.orientation ?? "?"}${f.product ? ` product="${f.product}"` : ""}${f.about ? ` shows="${f.about.slice(0, 80)}"` : ""}`).join("\n")}
 
-Products, in order: ${x.products.map((p, i) => `${i}="${p}"`).join(", ") || "none"}
-Featured SKUs for the email: ${x.featured}. Story frames: ${x.stories}. Deliverables: ${x.formats.join(", ")}.
+Products, in order: ${x2.products.map((p, i2) => `${i2}="${p}"`).join(", ") || "none"}
+Featured SKUs for the email: ${x2.featured}. Story frames: ${x2.stories}. Deliverables: ${x2.formats.join(", ")}.
 
 Rules:
 - header: the email's hero, an L file, landscape if any, showing the campaign's product worn or in use.
 - rows: for each product in order, up to 3 file numbers that show THAT product (its P shots first, then L files of it). Never another product's.
 - grid: true if featured SKUs >= 2 or there are more than 3 products, else false.
 - social, lp, plp, billboard: one L file each; billboard and lp and plp landscape if any; social square or portrait if any. Use a different file from header for each where there are enough L files; lp and plp may share one.
-- story: ${x.stories} L files, portrait if any, all different, none the header where there are enough.
+- story: ${x2.stories} L files, portrait if any, all different, none the header where there are enough.
 - -1 where nothing fits.
 
 Reply with ONLY this JSON, numbers only:
@@ -3019,12 +3729,12 @@ var load6 = async () => {
     return {};
   }
 };
-async function planCampaign(x) {
-  const files = x.files.slice(0, 80);
-  const key = createHash5("sha256").update(JSON.stringify({ ...x, files })).digest("hex").slice(0, 24);
+async function planCampaign(x2) {
+  const files = x2.files.slice(0, 80);
+  const key = createHash5("sha256").update(JSON.stringify({ ...x2, files })).digest("hex").slice(0, 24);
   const cache = await load6();
   if (cache[key]) return { plan: cache[key], calls: 0 };
-  const r = await ask(PROMPT5({ ...x, files }), "", 1, 18e4);
+  const r = await ask(PROMPT5({ ...x2, files }), "", 1, 18e4);
   if (!r.ok) return { calls: 1, error: r.error };
   const raw = firstJson(r.text);
   if (!raw) return { calls: 1, error: "no plan in the reply" };
@@ -3066,7 +3776,7 @@ var QUICK_MODEL = process.env.SAC_QUICK_MODEL || void 0;
 var SEV = { H: "high", M: "medium", L: "low" };
 var WHERE = { L: "left third", C: "centre", R: "right third", none: "no clear subject" };
 function expand(t, label, n) {
-  const broke = new Set((t.i ?? []).map((x) => Number(x[0])));
+  const broke = new Set((t.i ?? []).map((x2) => Number(x2[0])));
   return {
     verdict: ["ship", "fix", "reject"].includes(t.v ?? "") ? t.v : "fix",
     reads: "",
@@ -3109,8 +3819,8 @@ var claudeVersion = () => new Promise((res) => execFile6(
 function sheetHashOf(sheet) {
   const stable = JSON.stringify({ t: sheet.templateId, b: sheet.brief?.text, n: sheet.assets?.length });
   let h = 2166136261;
-  for (let i = 0; i < stable.length; i++) {
-    h ^= stable.charCodeAt(i);
+  for (let i2 = 0; i2 < stable.length; i2++) {
+    h ^= stable.charCodeAt(i2);
     h = Math.imul(h, 16777619) >>> 0;
   }
   return h.toString(16).padStart(8, "0");
@@ -3502,9 +4212,9 @@ var server = createServer2(async (req, res) => {
       return send(200, { ok: true });
     }
     if (url.pathname === "/ai/plan" && req.method === "POST") {
-      const x = JSON.parse(await body(req));
-      if (!Array.isArray(x?.files)) return send(400, { error: "no files" });
-      const r = await planCampaign(x);
+      const x2 = JSON.parse(await body(req));
+      if (!Array.isArray(x2?.files)) return send(400, { error: "no files" });
+      const r = await planCampaign(x2);
       return r.plan ? send(200, r) : send(502, r);
     }
     if (url.pathname === "/ai/fit" && req.method === "POST") {
@@ -3605,7 +4315,7 @@ var server = createServer2(async (req, res) => {
       const r = await ask(FIX(
         shot.small,
         what ?? "marketing asset",
-        issues.map((x, i) => `${i + 1}. ${x}`).join("\n"),
+        issues.map((x2, i2) => `${i2 + 1}. ${x2}`).join("\n"),
         await rules(),
         geometry(shot.w, shot.h, shot.parts, shot.band)
       ), "Read", 20);

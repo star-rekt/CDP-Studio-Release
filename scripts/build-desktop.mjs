@@ -9,7 +9,9 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node22',
-  packages: 'external',
+  // Pure-JavaScript packages (fflate) go in the bundle: the content clone the installed app runs from has no
+  // node_modules. Only the native modules stay out -- they load from the app itself (SAC_STUDIO_NATIVE).
+  external: ['sharp', 'onnxruntime-node', 'electron'],
   sourcemap: false,
 });
 await cp('server/rules.md', 'dist-desktop/rules.md');

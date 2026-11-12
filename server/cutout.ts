@@ -23,8 +23,11 @@ const load = () => runtime ??= (async () => {
   return { ort, sharp, session };
 })().catch(e => { runtime = null; throw e; });
 
-/** Whether cut-outs can be made here: the model fetched and the runtime loadable. */
+/** Whether cut-outs can be made here: the model fetched and the runtime loadable. Not inside the desktop app's own
+ *  process: Electron's memory cage refuses onnxruntime's native buffers and the whole app dies on the first cut-out
+ *  (exit 133) -- there the page cuts by colour instead, until the remover runs in its own Node process. */
 export async function ready(): Promise<boolean> {
+  if (process.versions.electron) return false;
   if (!status().ready) return false;
   try { await load(); return true; } catch { return false; }
 }

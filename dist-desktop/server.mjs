@@ -1,11 +1,11 @@
 // server/index.ts
 import { createServer as createServer2 } from "node:http";
-import { readFile as readFile15, writeFile as writeFile13, rm as rm6, mkdtemp as mkdtemp5 } from "node:fs/promises";
+import { readFile as readFile16, writeFile as writeFile14, rm as rm6, mkdtemp as mkdtemp5 } from "node:fs/promises";
 import { createWriteStream as createWriteStream3 } from "node:fs";
 import { pipeline as pipeline2 } from "node:stream/promises";
 import { tmpdir as tmpdir8 } from "node:os";
 import { randomUUID as randomUUID3 } from "node:crypto";
-import { join as join23, normalize as normalize2, relative as relative2, isAbsolute } from "node:path";
+import { join as join24, normalize as normalize2, relative as relative2, isAbsolute } from "node:path";
 import { execFile as execFile6 } from "node:child_process";
 
 // server/paths.ts
@@ -990,9 +990,9 @@ function digest(text) {
     const head = block.match(/^(\d+)\.\s+(.+)$/m);
     if (!head) return "";
     const body2 = block.slice(head[0].length);
-    const check = body2.match(/\*\*Check:\*\*\s*([\s\S]*?)(?=\n\*\*|\n\n|$)/);
+    const check2 = body2.match(/\*\*Check:\*\*\s*([\s\S]*?)(?=\n\*\*|\n\n|$)/);
     const first = body2.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("**") && !l.startsWith("-") && !l.startsWith("---"));
-    const say = (check?.[1] ?? first ?? "").replace(/\s+/g, " ").trim();
+    const say = (check2?.[1] ?? first ?? "").replace(/\s+/g, " ").trim();
     return `${head[1]}. ${head[2].trim()} \u2014 ${say}`;
   }).filter(Boolean).join("\n");
 }
@@ -1597,6 +1597,7 @@ var load4 = () => runtime ??= (async () => {
   throw e;
 });
 async function ready() {
+  if (process.versions.electron) return false;
   if (!status().ready) return false;
   try {
     await load4();
@@ -3753,6 +3754,32 @@ async function planCampaign(x2) {
   return { plan, calls: 1 };
 }
 
+// server/tokens.ts
+import { readFile as readFile15, writeFile as writeFile13, mkdir as mkdir12 } from "node:fs/promises";
+import { dirname as dirname11, join as join23 } from "node:path";
+var KEYS = { wrike: "WRIKE_TOKEN", figma: "FIGMA_TOKEN" };
+var envFile2 = () => process.env.SAC_STUDIO_ENV ?? join23(ROOT, ".env");
+async function check(kind, token3) {
+  const r = await (kind === "wrike" ? fetch("https://www.wrike.com/api/v4/contacts?me=true", { headers: { Authorization: `Bearer ${token3}` } }) : fetch("https://api.figma.com/v1/me", { headers: { "X-Figma-Token": token3 } })).catch(() => null);
+  return r ? r.ok : null;
+}
+async function saveToken2(kind, value) {
+  const token3 = value.trim(), key = KEYS[kind];
+  if (!key || !/^[\w.-]{20,}$/.test(token3)) return { saved: false, valid: false, message: "That doesn\u2019t look like a token." };
+  const valid = await check(kind, token3);
+  if (valid === false) return { saved: false, valid, message: `${kind === "wrike" ? "Wrike" : "Figma"} turned that token down. Check it and paste it again.` };
+  const file2 = envFile2();
+  await serial(file2, async () => {
+    const lines = (await readFile15(file2, "utf8").catch(() => "")).split(/\r?\n/).filter((l) => l.trim() && !l.startsWith(`${key}=`));
+    lines.push(`${key}=${token3}`);
+    await mkdir12(dirname11(file2), { recursive: true });
+    await writeFile13(file2, `${lines.join("\n")}
+`, { mode: 384 });
+  });
+  process.env[key] = token3;
+  return { saved: true, valid, message: valid ? "Saved and connected." : "Saved. It couldn\u2019t be checked (offline?); it\u2019s used when you\u2019re online." };
+}
+
 // server/index.ts
 var PORT = Number(process.env.SAC_AI_PORT ?? 5189);
 var DESKTOP = process.env.SAC_STUDIO_DESKTOP === "1";
@@ -3854,9 +3881,9 @@ var server = createServer2(async (req, res) => {
       return send(200, { text: await rules() });
     if (url.pathname.startsWith("/ai/shot/")) {
       const rel = normalize2(decodeURIComponent(url.pathname.slice("/ai/shot/".length)));
-      const file2 = join23(EXPORTS, rel.replace(/^(\.\.[/\\])+/, ""));
+      const file2 = join24(EXPORTS, rel.replace(/^(\.\.[/\\])+/, ""));
       if (!within(EXPORTS, file2)) return send(403, { error: "outside the exports directory" });
-      const png = await readFile15(file2).catch(() => null);
+      const png = await readFile16(file2).catch(() => null);
       if (!png) return send(404, { error: "no such shot" });
       res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" });
       return res.end(png);
@@ -3927,7 +3954,7 @@ var server = createServer2(async (req, res) => {
     if (url.pathname === "/api/cutout-model/file" && req.method === "GET") {
       if (!status().ready) return send(404, { error: "the background remover is not downloaded yet" });
       res.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "private, max-age=31536000, immutable" });
-      return res.end(await readFile15(MODEL));
+      return res.end(await readFile16(MODEL));
     }
     if (url.pathname === "/api/cutout" && req.method === "POST") {
       const { src, key } = JSON.parse(await body(req, 64e6));
@@ -3937,9 +3964,9 @@ var server = createServer2(async (req, res) => {
       if (!await ready()) return send(503, { error: "the background remover is not set up on this machine" });
       const data = /^data:image\/[\w+.-]+;base64,(.+)$/.exec(src);
       const stored2 = data ? null : storedName(src.split("?")[0]);
-      const file2 = data ? null : stored2 !== null ? storedFile(stored2) : join23(PUBLIC, decodeURIComponent(src.split("?")[0]).replace(/^\/+/, ""));
+      const file2 = data ? null : stored2 !== null ? storedFile(stored2) : join24(PUBLIC, decodeURIComponent(src.split("?")[0]).replace(/^\/+/, ""));
       if (!data && (!file2 || !file2.startsWith(PUBLIC) && stored2 === null)) return send(400, { error: "not a picture the studio has" });
-      const bytes = data ? Buffer.from(data[1], "base64") : await readFile15(file2);
+      const bytes = data ? Buffer.from(data[1], "base64") : await readFile16(file2);
       try {
         const kept = storeFile(await cutOut(bytes));
         await remember(key, kept.src);
@@ -3982,7 +4009,7 @@ var server = createServer2(async (req, res) => {
           "content-type": "image/gif",
           "content-disposition": `inline; filename="${safeName(sheet.name ?? id)}-${safeName(moduleId)}.gif"`
         });
-        return res.end(await readFile15(file2));
+        return res.end(await readFile16(file2));
       } catch (e) {
         return send(500, { error: e instanceof Error ? e.message : String(e) });
       }
@@ -4006,8 +4033,8 @@ var server = createServer2(async (req, res) => {
         return send(400, { error: "only exported media" });
       const leaf = rel.split("/").pop();
       const source2 = rel.startsWith("media/") ? rel.slice("media/".length) : `${rel.startsWith("photographs/") ? "photos" : rel.split("/")[0]}/${leaf}`;
-      const file2 = join23(PUBLIC, source2);
-      const bytes = await readFile15(file2).catch(() => null);
+      const file2 = join24(PUBLIC, source2);
+      const bytes = await readFile16(file2).catch(() => null);
       if (!bytes) return send(404, { error: `no such file: ${rel}` });
       res.writeHead(200, {
         "content-type": /\.svg$/i.test(leaf) ? "image/svg+xml" : /\.png$/i.test(leaf) ? "image/png" : /\.webp$/i.test(leaf) ? "image/webp" : "image/jpeg",
@@ -4023,9 +4050,9 @@ var server = createServer2(async (req, res) => {
       }
     }
     if ((url.pathname === "/api/intake/wrike" || url.pathname === "/api/intake/file") && req.method === "POST") {
-      const dir = await mkdtemp5(join23(tmpdir8(), "cdp-in-"));
+      const dir = await mkdtemp5(join24(tmpdir8(), "cdp-in-"));
       try {
-        const file2 = join23(dir, "received");
+        const file2 = join24(dir, "received");
         let name, brand, campaign;
         if (url.pathname === "/api/intake/wrike") {
           const ask2 = JSON.parse(await body(req));
@@ -4080,13 +4107,13 @@ var server = createServer2(async (req, res) => {
         "cache-control": "max-age=31536000, immutable",
         "x-content-type-options": "nosniff"
       });
-      return res.end(await readFile15(file2));
+      return res.end(await readFile16(file2));
     }
     const fm = url.pathname.match(/^\/api\/figma-model\/([\w-]+)\/runs\/([\w-]+)$/);
     if (fm && req.method === "PUT") {
       const j = JSON.parse(await body(req, 4e6));
       if (!j || typeof j !== "object" || !j.over || typeof j.over !== "object") return send(400, { error: "no overrides" });
-      await writeFile13(join23(PUBLIC, "figma-model", fm[1], "runs", `${fm[2]}.json`), JSON.stringify(j, null, 1) + "\n");
+      await writeFile14(join24(PUBLIC, "figma-model", fm[1], "runs", `${fm[2]}.json`), JSON.stringify(j, null, 1) + "\n");
       return send(200, { ok: true });
     }
     if (url.pathname === "/api/figma-token") {
@@ -4160,8 +4187,8 @@ var server = createServer2(async (req, res) => {
       const { image: image3 } = JSON.parse(await body(req, 2e6));
       const jpeg = image3?.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
       if (!jpeg) return send(400, { error: "send a small JPEG data URL" });
-      const file2 = join23(tmpdir8(), `sac-photo-${randomUUID3()}.jpg`);
-      await writeFile13(file2, Buffer.from(jpeg[1], "base64"));
+      const file2 = join24(tmpdir8(), `sac-photo-${randomUUID3()}.jpg`);
+      await writeFile14(file2, Buffer.from(jpeg[1], "base64"));
       try {
         const run4 = await ask(LOCATE(file2), "Read", 3, 9e4, QUICK_MODEL);
         if (!run4.ok) return send(502, { error: run4.error });
@@ -4211,6 +4238,11 @@ var server = createServer2(async (req, res) => {
       await correct(file2, kind);
       return send(200, { ok: true });
     }
+    if (url.pathname === "/api/tokens" && req.method === "POST") {
+      const { kind, value } = JSON.parse(await body(req));
+      if (kind !== "wrike" && kind !== "figma") return send(400, { error: "which token" });
+      return send(200, await saveToken2(kind, String(value ?? "")));
+    }
     if (url.pathname === "/ai/plan" && req.method === "POST") {
       const x2 = JSON.parse(await body(req));
       if (!Array.isArray(x2?.files)) return send(400, { error: "no files" });
@@ -4245,7 +4277,7 @@ var server = createServer2(async (req, res) => {
       if (!target) return send(400, { error: "no url to shoot" });
       if (!session || !legal(session)) return send(400, { error: "no campaign named" });
       const leaf = `${safeName(name ?? what ?? "asset")}.png`;
-      const file2 = join23(EXPORTS, session, leaf);
+      const file2 = join24(EXPORTS, session, leaf);
       const png = `/ai/shot/${session}/${leaf}`;
       let shot = await shoot(target, width ?? 1200, height ?? 900, file2);
       if (!shot.ok && /never finished|did not return/.test(shot.error)) {
@@ -4299,7 +4331,7 @@ var server = createServer2(async (req, res) => {
       if (!session || !legal(session)) return send(400, { error: "no campaign named" });
       if (!issues?.length) return send(400, { error: "nothing to fix" });
       const leaf = `${safeName(name ?? "asset")}.png`;
-      const file2 = join23(EXPORTS, session, leaf);
+      const file2 = join24(EXPORTS, session, leaf);
       const shot = await shoot(target, width ?? 1200, height ?? 900, file2);
       if (!shot.ok) return send(502, { error: `screenshot failed: ${shot.error}`, ms: shot.ms });
       if (!shot.parts.length)
@@ -4339,9 +4371,9 @@ var server = createServer2(async (req, res) => {
     }
     if (DESKTOP && req.method === "GET" && !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/ai/")) {
       const leaf = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname).slice(1);
-      const file2 = join23(UI, leaf);
+      const file2 = join24(UI, leaf);
       if (!within(UI, file2)) return send(403, { error: "outside the studio" });
-      const bytes = await readFile15(file2).catch(() => null);
+      const bytes = await readFile16(file2).catch(() => null);
       if (!bytes) return send(404, { error: `no file ${url.pathname}` });
       res.writeHead(200, { "content-type": mime(file2), "x-content-type-options": "nosniff" });
       return res.end(bytes);

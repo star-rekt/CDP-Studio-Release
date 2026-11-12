@@ -827,8 +827,24 @@ function Start({ onOpen }: { onOpen: (s: Sheet) => void }) {
       setWrike(got); setFetched(link.trim());
       // Everything but the agency-wide naming guide, which comes with every project.
       setTake(new Set(got.attachments.filter(a => !/naming\s+convention/i.test(a.name)).map(a => a.id)));
-    } catch (e) { setProblem(e instanceof Error ? e.message : String(e)); }
+    } catch (e) {
+      const said = e instanceof Error ? e.message : String(e);
+      // No Wrike token yet, or one Wrike turned down: ask for it here rather than say "add it to the .env".
+      if (/wrike token|turned the token down/i.test(said)) { setAskWrike(true); setProblem(''); }
+      else setProblem(said);
+    }
     setFetching(false);
+  };
+  // The Wrike token, asked for when a fetch needs it: checked, saved in the app's own settings, then the fetch again.
+  const [askWrike, setAskWrike] = useState(false);
+  const [wrikeToken, setWrikeToken] = useState('');
+  const [wrikeSaid, setWrikeSaid] = useState('');
+  const saveWrike = async () => {
+    setWrikeSaid('Checking with Wrike…');
+    const r = await fetch('/api/tokens', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'wrike', value: wrikeToken }) }).then(x => x.json()).catch(() => ({ saved: false, message: 'Couldn\u2019t reach the studio.' }));
+    setWrikeSaid(r.message);
+    if (r.saved) { setAskWrike(false); setWrikeToken(''); setWrikeSaid(''); void fromWrike(); }
   };
 
   // One create at a time: it now reads the brief and its files (a minute, with many), and a second press made a second campaign.
@@ -1014,7 +1030,16 @@ function Start({ onOpen }: { onOpen: (s: Sheet) => void }) {
           <div className="st-row">
             <input value={link} onChange={e => setLink(e.target.value)} placeholder="The project’s Wrike link" />
             <button className="st-ghost" disabled={!link.trim() || fetching} onClick={fromWrike}>{fetching ? 'Fetching…' : 'Fetch'}</button>
-          </div>{wrike && <p className="st-quiet">Fetched: {wrike.title} · {wrike.attachments.length} file{wrike.attachments.length === 1 ? '' : 's'}</p>}</div>
+          </div>
+          {askWrike && <div className="st-ask-token">
+            <p className="st-quiet">CDP Studio needs your Wrike token to read briefs. In Wrike: Apps &amp; Integrations → API →
+              create a permanent access token (read access is enough). It's saved only on this computer.</p>
+            <div className="st-row">
+              <input type="password" value={wrikeToken} onChange={e => setWrikeToken(e.target.value)} placeholder="Paste your Wrike token" autoComplete="off" spellCheck={false} />
+              <button className="st-ghost" disabled={wrikeToken.trim().length < 20} onClick={saveWrike}>Save and fetch</button>
+            </div>
+            {wrikeSaid && <p className="st-quiet">{wrikeSaid}</p>}
+          </div>}{wrike && <p className="st-quiet">Fetched: {wrike.title} · {wrike.attachments.length} file{wrike.attachments.length === 1 ? '' : 's'}</p>}</div>
         <label className="st-in"><span>Brief</span>
           <div ref={field} className="st-paste" contentEditable suppressContentEditableWarning
             data-empty="Paste the brief here, or fetch it from Wrike" onInput={e => setBrief(e.currentTarget.innerText)} /></label>

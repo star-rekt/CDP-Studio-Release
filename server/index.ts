@@ -74,6 +74,7 @@ import { checkProducts, fetchProducts, type Wanted } from './catalogue.ts';
 import { fitLines, type FitLine } from './fitCopy.ts';
 import { strToU8, zipSync } from 'fflate';
 import { planCampaign, type PlanIn } from './planCampaign.ts';
+import { saveToken, type TokenKind } from './tokens.ts';
 import { readBytes, sendStored, storeFile, storedFile, storedName } from './gif/files.ts';
 
 const PORT = Number(process.env.SAC_AI_PORT ?? 5189);
@@ -590,6 +591,12 @@ const server = createServer(async (req, res) => {
       return send(200, { ok: true });
     }
     // A brief's content by role (content.ts): one small call, verbatim; the app checks it.
+    // A token pasted in the studio (the brief screen asks for Wrike's when a fetch needs it): checked, saved, used.
+    if (url.pathname === '/api/tokens' && req.method === 'POST') {
+      const { kind, value } = JSON.parse(await body(req)) as { kind?: TokenKind; value?: string };
+      if (kind !== 'wrike' && kind !== 'figma') return send(400, { error: 'which token' });
+      return send(200, await saveToken(kind, String(value ?? '')));
+    }
     // Which picture goes where (a classifier's ids, cached by its inputs).
     if (url.pathname === '/ai/plan' && req.method === 'POST') {
       const x = JSON.parse(await body(req)) as PlanIn;

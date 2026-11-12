@@ -1,0 +1,175 @@
+{
+ "source": {
+  "file": "JuqhP9UV4cA983FTRftsiG",
+  "node": "2094:5600",
+  "name": "BC26_0345_Story 3"
+ },
+ "size": [
+  1080,
+  1920
+ ],
+ "frame": {
+  "fill": "#C4C4C4",
+  "image": true,
+  "crop": [
+   [
+    0.36522,
+    0,
+    0.3174
+   ],
+   [
+    0,
+    0.93525,
+    0.03231
+   ]
+  ],
+  "images": [
+   {
+    "ref": "2b4084e18f82ef37a52359e21358fafb4778c304",
+    "mode": "STRETCH"
+   }
+  ],
+  "paints": [
+   {
+    "type": "IMAGE",
+    "ref": "2b4084e18f82ef37a52359e21358fafb4778c304",
+    "mode": "STRETCH",
+    "crop": [
+     [
+      0.36522,
+      0,
+      0.3174
+     ],
+     [
+      0,
+      0.93525,
+      0.03231
+     ]
+    ]
+   }
+  ]
+ },
+ "layers": {
+  "2094:5601": {
+   "name": "Rectangle 1442",
+   "type": "RECTANGLE",
+   "parent": null,
+   "visible": true,
+   "x": 0,
+   "y": 1084,
+   "w": 1080,
+   "h": 836,
+   "rotation": -180,
+   "turn": -180,
+   "paints": [
+    {
+     "type": "GRADIENT",
+     "css": "linear-gradient(-180deg, rgba(0, 0, 0, 0.4) 31.28%, rgba(0, 0, 0, 0) 100%)",
+     "blend": "MULTIPLY"
+    }
+   ]
+  },
+  "2094:5602": {
+   "name": "IG Story Bottom Elements",
+   "type": "INSTANCE",
+   "parent": null,
+   "visible": false,
+   "x": 45.13,
+   "y": 1738,
+   "w": 1005.78,
+   "h": 77.84
+  },
+  "I2094:5602;125:9901": {
+   "name": "Input_Field",
+   "type": "GROUP",
+   "parent": "2094:5602",
+   "visible": false,
+   "x": 45.13,
+   "y": 1738,
+   "w": 1005.78,
+   "h": 77.84,
+   "radius": 56.41
+  },
+  "I2094:5602;125:9902": {
+   "name": "Base",
+   "type": "RECTANGLE",
+   "parent": "I2094:5602;125:9901",
+   "visible": false,
+   "x": 45.13,
+   "y": 1738,
+   "w": 1005.78,
+   "h": 77.84,
+   "stroke": {
+    "color": "#FFFFFF",
+    "weight": 0.56,
+    "align": "INSIDE"
+   },
+   "radius": 56.41
+  },
+  "I2094:5602;125:9903": {
+   "name": "Reply to Backcountry",
+   "type": "TEXT",
+   "parent": "I2094:5602;125:9901",
+   "visible": false,
+   "x": 105.76,
+   "y": 1757.6,
+   "w": 424.42,
+   "h": 34.18,
+   "fill": "#FFFFFF",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#FFFFFF"
+    }
+   ],
+   "text": {
+    "chars": "Reply to Backcountry",
+    "family": "Aktiv Grotesk",
+    "weight": 400,
+    "size": 29.9,
+    "lineHeight": 38.27,
+    "letterSpacing": -0.11,
+    "align": "LEFT",
+    "valign": "TOP",
+    "resize": "NONE",
+    "trim": false
+   }
+  },
+  "2094:5603": {
+   "name": "Copy",
+   "type": "TEXT",
+   "parent": null,
+   "visible": true,
+   "x": 58,
+   "y": 1502,
+   "w": 964.96,
+   "h": 57,
+   "fill": "#FFFFFF",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#FFFFFF"
+    }
+   ],
+   "text": {
+    "chars": "Now available",
+    "family": "Flama",
+    "weight": 600,
+    "size": 50,
+    "lineHeight": 57.5,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "HEIGHT",
+    "trim": false
+   }
+  }
+ },
+ "assets": {
+  "2b4084e18f82ef37a52359e21358fafb4778c304": {
+   "src": "/figma-assets/cdp-campaigns/2b4084e18f82ef37a52359e21358fafb4778c304.jpg",
+   "w": 2400,
+   "h": 1666
+  }
+ }
+}

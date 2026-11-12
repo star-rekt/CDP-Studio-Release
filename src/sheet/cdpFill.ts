@@ -1,0 +1,341 @@
+/** A CDP brief filled into its campaign: rules only, on what was read (the brief's content, once, verbatim and checked
+ *  against the brief; what each file is, from the file reader, cached). Written as the campaign's own copy, section
+ *  texts and picture choices -- the editor, smart placement and export work on them as on anything else.
+ *
+ *  - An email's products go into its product sections, each section's lines by their place in it (name, line, body),
+ *    its button the product's call to action; the hero takes the headline and its line; the closer the brief's closer.
+ *  - Another brand's name in campaign copy (the board's "Shop All POC") becomes the brief's brand.
+ *  - Copy far longer than the line the designer set is cut to its opening whole sentences (and said); the Copy panel's
+ *    fit check (copyFit) judges what's drawn.
+ *  - Pictures: a product section takes that product's own files (by SKU, else by name), product shots first; a hero or
+ *    a banner a lifestyle photo, its shape matched where it can be. A finished creative, a reference or a texture is
+ *    never placed (the feed skips them too). */
+import type { Sheet, FileRead, EmailPart } from './types';
+import type { Content } from '../model/briefContent';
+import type { UserMedia } from '../model/userMedia';
+import { DESIGNS } from '../render/templates/cdp-campaigns/designs';
+import { readCdpBrief } from '../model/cdpBrief';
+import { PAID_SIZES, sharedRootOf } from '../render/templates/cdp-campaigns/cplpIds';
+import { cdpBriefEmail, cdpEmailFor, cdpOwnParts, cdpSectionOf, cdpDesign, isButtonField, isProductRow, isProductGrid } from '../render/templates/cdp-campaigns/sections';
+
+const BRANDS = /\b(poc|rossignol|patagonia|picture organic|cardiff|vallon|l\.?l\.? ?bean|the north face|arc'?teryx|smith|oakley|salomon)\b/i;
+
+/** Words cut to their opening whole sentences when far longer (1.4x) than the words the designer set the line for. */
+export function fit(v: string, board: string, said: string[]): string {
+  const room = Math.max(24, board.length * 1.4);
+  if (v.length <= room) return v;
+  const sentences = v.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [v];
+  let out = '';
+  for (const x of sentences) { if ((out + x).trim().length > room && out) break; out += x; }
+  out = out.trim();
+  if (out && out.length < v.length) { said.push(`Cut to fit: "${v.slice(0, 50)}…"`); return out; }
+  said.push(`Too long for its line, left whole: "${v.slice(0, 50)}…"`);
+  return v;
+}
+
+// Words and numbers ("Soul 92 W" is soul, 92, w: the numbers tell one product from its sibling).
+const words = (s = '') => new Set(s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 2 || /\d/.test(w)).map(w => w.length > 3 ? w.replace(/s$/, '') : w));
+const overlap = (a: string, b: string) => { const x = words(a), y = words(b); let k = 0; for (const w of x) if (y.has(w)) k++; return k / Math.max(1, x.size); };
+
+/** A lab frame's own slots, from its slot map (`<NAME>_FIGMA`: slot -> board layer) and its layout (each layer's words,
+ *  size, box, drawn or hidden, and its place in the stacking order). */
+type FrameSlot = { key: string; kind: 'text' | 'picture'; words: string; size: number; x: number; y: number; w: number; h: number; order: number; button: boolean };
+const FRAMES = import.meta.glob('../render/templates/cdp-campaigns/frames/*/*.tsx', { eager: true }) as Record<string, Record<string, unknown>>;
+const LAYOUTS = import.meta.glob('../render/templates/cdp-campaigns/frames/*/layout.json', { eager: true, import: 'default' }) as
+  Record<string, { size: number[]; layers: Record<string, { type: string; parent?: string; visible?: boolean; x: number; y: number; w: number; h: number;
+    image?: boolean; text?: { chars: string; size: number } }> }>;
+function frameOf(a: Sheet['assets'][number]): { w: number; slots: FrameSlot[] } | undefined {
+  const list = DESIGNS.filter(d => d.format === a.format), base = a.variant.replace(/~flip$/, '');
+  const d = list.find(x => x.id === base) ?? (a.format === 'lp-desktop' ? list.find(x => x.id === 'design-2') : undefined) ?? list[0];
+  const path = d && Object.keys(FRAMES).find(p => d.component in FRAMES[p]);
+  if (!path) return undefined;
+  const figma = Object.entries(FRAMES[path]).find(([k]) => k.endsWith('_FIGMA'))?.[1] as Record<string, string> | undefined;
+  const layout = LAYOUTS[path.replace(/[^/]+\.tsx$/, 'layout.json')];
+  if (!figma || !layout) return undefined;
+  const L = layout.layers, order = Object.keys(L);
+  const drawn = (id: string) => { for (let p: string | undefined = id; p && L[p]; p = L[p].parent) if (L[p].visible === false) return false; return true; };
+  const slots: FrameSlot[] = [];
+  for (const [key, node] of Object.entries(figma)) {
+    const l = L[node]; if (!l || !drawn(node)) continue;
+    const kind = l.type === 'TEXT' ? 'text' : /\/photo(-\d+)?$/.test(key) ? 'picture' : undefined; if (!kind) continue;
+    slots.push({ key, kind, words: (l.text?.chars ?? '').replace(/[\u2028\n]+/g, ' ').trim(), size: l.text?.size ?? 0, x: l.x, y: l.y, w: l.w, h: l.h,
+      order: order.indexOf(node), button: isButtonField(key) || /button/i.test(key) });
+  }
+  return { w: layout.size[0], slots };
+}
+
+/** A PLP card's or an LP's own slots by what they are, read from its frame (slot map and layout): its hero is the band of
+ *  its large pictures (an LP's; a PLP card is all hero); there its largest line the headline, the line under it the
+ *  subhead (not a bare brand name), a paragraph its body, a button; its hero picture the large picture drawn on top. */
+function heroRoles(a: Sheet['assets'][number]) {
+  const f = frameOf(a); if (!f) return undefined;
+  const pics = f.slots.filter(x => x.kind === 'picture' && x.w * x.h >= f.w * f.w * 0.1);
+  const top = Math.min(...pics.map(x => x.y)), bottom = Math.max(...pics.map(x => x.y + x.h));
+  const inHero = (x: FrameSlot) => !/^lp-/.test(a.format) || !pics.length || x.y >= top - 120 && x.y < bottom;
+  const lines = f.slots.filter(x => x.kind === 'text');
+  const heroLines = lines.filter(x => inHero(x) && !x.button).sort((x, y) => y.size - x.size);
+  const head = heroLines[0];
+  const under = heroLines.slice(1).filter(x => head && x.y > head.y && x.words.replace(BRANDS, '').trim().length > 2);
+  const sub = heroLines.find(x => /subhead/.test(x.key)) ?? under.find(x => x.words.length <= 80);
+  // Its paragraph: the first long one below the headline, in the hero or just under it (an LP desktop's sits below
+  // its picture band).
+  const para = lines.filter(x => !x.button && head && x.y > head.y && x.words.length > 80).sort((x, y) => x.y - y.y)[0];
+  const button = lines.find(x => x.button && inHero(x));
+  // (Among pictures at least a quarter the biggest's size: a strip of texture isn't a hero.)
+  const biggest = Math.max(0, ...pics.map(x => x.w * x.h));
+  const hero = pics.filter(x => x.w * x.h >= biggest * 0.25).sort((x, y) => y.order - x.order)[0];
+  // Its large pictures, largest first (a hero and the picture behind or beside it), paired by rank with its twin's.
+  const large = pics.filter(x => x.w * x.h >= biggest * 0.25).sort((x, y) => y.w * y.h - x.w * x.h);
+  return { inHero, lines, head, sub, para, button, hero, large };
+}
+
+/** A desktop and its mobile (an LP, a PLP card) are one piece of content: each one's headline, subhead, paragraph,
+ *  button and hero picture, keyed to the other's (both ways). Read from the frames, so any campaign has them. */
+export function cdpTwins(sheet: Sheet): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [desk, mob] of [['plp-card-desktop', 'plp-card-mobile'], ['lp-desktop', 'lp-mobile']]) {
+    const ds = sheet.assets.filter(a => a.format === desk), ms = sheet.assets.filter(a => a.format === mob);
+    ds.forEach((d, i) => {
+      const m = ms[i]; if (!m) return;
+      const x = heroRoles(d), y = heroRoles(m); if (!x || !y) return;
+      const pair = (a?: FrameSlot, b?: FrameSlot) => { if (!a || !b) return; out[`${d.id}/${a.key}`] = `${m.id}/${b.key}`; out[`${m.id}/${b.key}`] = `${d.id}/${a.key}`; };
+      for (const k of ['head', 'sub', 'para', 'button'] as const) pair(x[k], y[k]);
+      pair(x.hero, y.hero);
+      // The other large pictures by rank; one with no counterpart (a desktop's second large picture, its mobile having
+      // one) goes to the other's hero, one way.
+      const restX = x.large.filter(a => a !== x.hero), restY = y.large.filter(b => b !== y.hero);
+      restX.forEach((a, n) => { if (restY[n]) pair(a, restY[n]); else if (y.hero) out[`${d.id}/${a.key}`] = `${m.id}/${y.hero.key}`; });
+      restY.forEach((b, n) => { if (!restX[n] && x.hero) out[`${m.id}/${b.key}`] = `${d.id}/${x.hero.key}`; });
+    });
+  }
+  return out;
+}
+
+/** The email design a brief's products suit: one whose product sections ask for no more pictures than every product
+ *  has shots for (design never takes a hit: no section half-filled with photos it wasn't drawn for), its section count
+ *  nearest the products'; else the one asking for fewest, said. `shots`: each product's own product shots. */
+function emailDesign(shots: number[], notes: string[]): string | undefined {
+  if (!shots.length) return undefined;
+  const have = Math.min(...shots);
+  const options = DESIGNS.filter(d => d.format === 'email-body').map(d => {
+    // Its product rows (however the lab labelled them; a grid is not one).
+    const prods = (d.sections ?? []).filter((_, section) => isProductRow({ design: d.id, section, key: '' }));
+    const need = Math.max(0, ...prods.map(s => (d.slots ?? []).filter(sl => sl.kind === 'picture' && sl.box[1] >= s.top - 1
+      && sl.box[1] < s.top + s.height && sl.box[0] >= -1 && sl.box[0] < d.size[0]).length));
+    return { id: d.id, sections: prods.length, need };
+  }).filter(o => o.sections > 0);
+  const fits = options.filter(o => o.need <= Math.max(1, have))
+    .sort((x, y) => Math.abs(x.sections - shots.length) - Math.abs(y.sections - shots.length) || y.need - x.need);
+  if (fits.length) return fits[0].id;
+  const least = [...options].sort((x, y) => x.need - y.need)[0];
+  if (least) notes.push(`No email design's product sections fit the brief's pictures (${have} shot(s) for some product): ${least.id} asks for the fewest`);
+  return least?.id;
+}
+
+/** `only`: one email switched to another design (the Design menu) -- that email refilled into it, the rest untouched. */
+export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, FileRead>, library: UserMedia[],
+  only?: { asset: string; design: string }): { sheet: Sheet; notes: string[] } {
+  const notes: string[] = [];
+  const brand = content.brand || '';
+  const files = library.filter(m => (sheet.media ?? []).includes(m.id));
+  const kind = (m: UserMedia) => reads[m.id]?.kind ?? (m.kind === 'photo' ? 'lifestyle' : m.kind === 'brand' ? 'logo' : m.kind);
+  const lifestyle = files.filter(m => kind(m) === 'lifestyle' && !m.tags.includes('preview'));
+  const shots = files.filter(m => kind(m) === 'product');
+  // Lifestyle photos spread: each placement takes one not yet used (its shape where it can), repeating only when
+  // they've run out; the rest go to the other assets first (photoOrder, the feed's deal).
+  const usedLife = new Set<string>();
+  const pickLife = (want: string) => {
+    const fresh = lifestyle.filter(m => !usedLife.has(m.id)), pool = fresh.length ? fresh : lifestyle;
+    const m = [...pool].sort((x, y) => +(reads[y.id]?.orientation === want) - +(reads[x.id]?.orientation === want))[0];
+    if (m) usedLife.add(m.id);
+    return m;
+  };
+  // Claude's plan of which picture goes where (Create, server/planCampaign.ts): an id is used only when it's one of the
+  // campaign's own files and of the kind the slot takes; anything else, and no plan, leaves it to the rules below.
+  const plan = sheet.aiPlan;
+  const planned = (fileId: string | undefined, want: 'lifestyle' | 'product' | 'any') => {
+    const m = fileId ? files.find(x => x.id === fileId) : undefined;
+    if (!m || (want !== 'any' && kind(m) !== want)) return undefined;
+    if (kind(m) === 'lifestyle') usedLife.add(m.id);
+    return m;
+  };
+  // A product's own files: its SKU's style code in the file's name or tags, else its name in what the reader saw.
+  const filesFor = (p: Content['products'][number]) => {
+    const style = (p.sku ?? '').toUpperCase().split('-')[0];
+    const norm = (x = '') => x.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const score = (m: UserMedia) => {
+      const hay = `${m.name} ${m.tags.join(' ')}`.toUpperCase();
+      if (style.length >= 5 && hay.includes(style)) return 3;
+      // What the reader saw it as: the product's very name, else how many of its words and numbers.
+      const named = reads[m.id]?.product ?? '';
+      if (named && norm(named) === norm(p.name)) return 2;
+      return overlap(p.name, named) + overlap(p.name, reads[m.id]?.about ?? '') * 0.25;
+    };
+    // Every word and number of the product's name must be there (Soul 92 W is not Soul 102).
+    // An angle that matches brings its main shot with it (a catalogue SKU's main view is named for the full model).
+    const mainOf = (m: UserMedia) => m.tags.includes('angle') ? shots.find(x => !x.tags.includes('angle') && x.name === m.name.replace(/ · angle \d+$/, '')) : undefined;
+    const all = [...shots, ...lifestyle].map(m => ({ m, s: score(m) }));
+    for (const x of [...all]) { const main = mainOf(x.m); const at = main && all.find(y => y.m === main); if (at && at.s < x.s) at.s = x.s; }
+    let scored = all.filter(x => x.s >= 1);
+    // None with every word: the best partial match (half its words at least), said.
+    if (!scored.length) { scored = all.filter(x => x.s >= 0.5); if (scored.length) notes.push(`${p.name}: no file named exactly for it; its closest pictures are used (check them)`); }
+    // Product shots before photos (a product section is drawn for its product); the brief's own files before the
+    // catalogue's; the best match, then the main shot before its angles.
+    return scored.sort((a, b) => +(kind(a.m) !== 'product') - +(kind(b.m) !== 'product') || +a.m.tags.includes('angle') - +b.m.tags.includes('angle') || b.s - a.s
+      || +a.m.tags.includes('from:catalogue') - +b.m.tags.includes('from:catalogue')
+      || +a.m.tags.includes('angle') - +b.m.tags.includes('angle')).map(x => x.m);
+  };
+
+  const texts: Record<string, string> = { ...sheet.edits.text };
+  const heroSlot = new Map<string, string>();
+  // A button holds a few words: the brief's call to action when it fits one (18 characters), else the house's.
+  const cta = content.cta && content.cta.length <= 18 ? content.cta : undefined;
+  if (content.cta && !cta) notes.push(`The brief's call to action is too long for a button ("${content.cta}"): buttons say Shop Now`);
+  const other = (w: string) => !!brand && BRANDS.test(w) && !new RegExp(`\\b${brand}\\b`, 'i').test(w);
+  /** A PLP card's or an LP's own slots (the frame's slot map and layout: each layer's words, size, place, whether it's
+   *  drawn): its hero is the band of its large pictures; there its largest line the headline, a subhead the brief's
+   *  line, a button the call to action; a line naming another brand, anywhere, is the brief's brand when it's only the
+   *  name, else emptied (another brand's product) -- a paragraph about another brand takes the brief's About. */
+  const frameTexts = (a: Sheet['assets'][number]) => {
+    const r = heroRoles(a); if (!r) return;
+    const { inHero, lines, head, sub, para } = r;
+    const paraCopy = content.about ?? content.intro ?? content.products[0]?.body;
+    for (const sl of lines) {
+      const key = `${a.id}/${sl.key}`, words = sl.words;
+      if (sl === head && content.headline) texts[key] = fit(content.headline, words, notes);
+      else if ((sl === sub || /subhead/.test(sl.key) && inHero(sl)) && (content.subheadline || content.intro)) texts[key] = fit((content.subheadline ?? content.intro)!, words, notes);
+      else if (sl === para && paraCopy) texts[key] = fit(paraCopy, words, notes);
+      else if (sl.button && inHero(sl) && /^plp/.test(a.format)) texts[key] = cta ?? 'Shop Now';
+      else if (other(words)) {
+        if (words.replace(BRANDS, '').trim().length <= 2) texts[key] = brand;
+        else if (words.length > 60) { const about = paraCopy; texts[key] = about ? fit(about, words, notes) : '';
+          if (!about) notes.push(`${a.format}: a paragraph about another brand was emptied ("${words.slice(0, 40)}…"): the brief has no About for it`); }
+        else { texts[key] = ''; notes.push(`${a.format}: "${words}" (another brand's) was emptied`); }
+      }
+    }
+    if (r.hero) heroSlot.set(a.id, `${a.id}/${r.hero.key}`);
+  };
+  const assign: Record<string, string> = { ...(sheet.assign ?? {}) };
+  if (only) for (const k of Object.keys(assign)) if (k.startsWith(`${only.asset}/`) || k.startsWith(`${only.asset}~`)) delete assign[k];
+  const assets = sheet.assets.map(a => {
+    if (only && a.id !== only.asset) return a;
+    // Every format's own copy: the brief's headline, line and call to action where it has them.
+    const copy = { ...a.copy, ...(content.headline ? { title: content.headline } : {}),
+      ...(content.subheadline || content.intro ? { body: content.subheadline ?? content.intro } : {}),
+      // (The brief's button line too long for a button: Shop Now -- not left as the brief reader had it.)
+      ...(cta ? { cta } : a.copy.cta && a.copy.cta.length > 18 ? { cta: 'Shop Now' } : {}) };
+    // A lab-made PLP card or LP: its own text slots by what they are.
+    if (/^(plp-card|lp)-/.test(a.format)) frameTexts(a);
+    if (a.format !== 'email-body') return { ...a, copy };
+
+    // An email: its sections from its design, its products' copy into them.
+    const products = content.products.slice(0, 8);
+    const design = only?.design ?? emailDesign(products.map(p => filesFor(p).filter(m => kind(m) === 'product').length), notes)
+      ?? cdpEmailFor(products.length) ?? (a.variant !== 'base' ? a.variant : DESIGNS.find(d => d.format === 'email-body')!.id);
+    const built = cdpBriefEmail(design, a.id, { blocks: products.map(p => ({ title: p.name, tagline: p.line, body: p.body })),
+      copy: { headline: content.headline, subheadline: content.subheadline, body: content.intro } });
+    // (A design change keeps what was typed for the old design: its slots are its own, there if it's picked again.)
+    if (!only) for (const k of Object.keys(texts)) if (k === a.id || k.startsWith(`${a.id}/`) || k.startsWith(`${a.id}~`)) delete texts[k];
+    const parts: EmailPart[] = (built.parts ?? cdpOwnParts(design)).map(p => ({ ...p }));
+    // The brief's Featured SKUs for the email: a product grid of them, after the product rows and before the closer --
+    // the design's own grid where it has one, else the lab's grid with a header (design 7's), added.
+    const featured = readCdpBrief(sheet.brief.text).featured;
+    if ((featured.length >= 2 || plan?.email.grid) && !parts.some(isProductGrid)) {
+      const grids = DESIGNS.filter(d => d.format === 'email-body').flatMap(d => (d.sections ?? []).map((s, section) => ({ design: d.id, section, key: 'brief-grid', s })))
+        .filter(x => isProductGrid(x));
+      const grid = grids.find(x => (x.s.texts ?? []).some(t => (t.size ?? 0) >= 40)) ?? grids[0];
+      if (grid) {
+        const at = parts.findIndex(p => ['cta', 'footer'].includes(cdpSectionOf(p)?.kind ?? ''));
+        parts.splice(at < 0 ? parts.length : at, 0, { design: grid.design, section: grid.section, key: 'brief-grid' });
+        notes.push(`The brief's ${featured.length} featured SKUs: a product grid in the email.`);
+      }
+    }
+    let product = -1;
+    for (const p of parts) {
+      const s = cdpSectionOf(p); if (!s || p.off) continue;
+      const id = p.key ? `${a.id}~${p.key}` : a.id;
+      const isProduct = isProductRow(p), prod = isProduct ? content.products[++product] : undefined;
+      // A copy line (the email's own paragraph) takes the brief's intro; with none, the section goes rather than keep
+      // another campaign's words (the Sections panel turns it back on).
+      if (s.kind === 'copy') {
+        const lines = (s.texts ?? []).filter(t => t.role === 'text' && !isButtonField(t.field));
+        const own = !!brand && new RegExp(`\\b${brand}\\b`, 'i').test(cdpDesign(p.design)?.brand ?? '');
+        if (content.intro && lines.length) lines.slice(0, 1).forEach(t => { texts[`${id}/${t.field}`] = fit(content.intro!, t.chars, notes); });
+        else if (own) { /* the brand's own board: its own words stay */ }
+        else { p.off = true; notes.push('The email\u2019s copy line was turned off: the brief has no intro for it (Sections panel turns it back on).'); continue; }
+      }
+      for (const t of s.texts ?? []) {
+        const key = `${id}/${t.field}`;
+        const said = built.texts[key];
+        if (said) { texts[key] = fit(said, t.chars, notes); continue; }
+        // Its button: the product's own call to action, else "Shop Now" (never another product's name).
+        const button = t.role === 'cta' || isButtonField(t.field);
+        if (button && isProduct) { texts[key] = prod?.cta ?? 'Shop Now'; continue; }
+        // A grid's button where the email has its own closer: Shop Now (one Shop All per email).
+        if (button && isProductGrid(p) && parts.some(x => !x.off && cdpSectionOf(x)?.kind === 'cta')) { texts[key] = 'Shop Now'; continue; }
+        // The closer's button: the brief's, else "Shop All <brand>".
+        if (button && /^shop\s+all\b/i.test(t.chars)) { texts[key] = content.closer?.cta ?? `Shop All ${brand}`; continue; }
+        // Another brand's name in the campaign's own copy becomes the brief's brand.
+        if (['hero', 'products', 'cta', 'section', 'copy'].includes(s.kind) && brand && BRANDS.test(t.chars) && !new RegExp(`\\b${brand}\\b`, 'i').test(t.chars))
+          texts[key] = t.chars.replace(BRANDS, brand);
+      }
+      // Its pictures: the slots inside this section, biggest first.
+      const d = cdpDesign(p.design);
+      const slots = (d?.slots ?? []).filter(sl => sl.kind === 'picture' && sl.box[1] >= s.top - 1 && sl.box[1] < s.top + s.height)
+        .filter(sl => sl.box[0] >= -1 && sl.box[0] < (d?.size[0] ?? 1200))      // a GIF's off-frame frames aside
+        .sort((x, y) => y.box[2] * y.box[3] - x.box[2] * x.box[3]);
+      if (!slots.length) continue;
+      if (isProductGrid(p)) {
+        // A grid: the featured SKUs' own shots (the catalogue's, by style code), else the brief's products', across its
+        // pictures, one product after another.
+        const ofSku = (sku: string) => { const style = sku.split('-')[0].toUpperCase();
+          return files.filter(m => `${m.name} ${m.tags.join(' ')}`.toUpperCase().includes(style))
+            .sort((x, y) => +x.tags.includes('angle') - +y.tags.includes('angle')); };
+        const bySku = featured.map(f => ofSku(f.sku)).filter(l => l.length);
+        const each = bySku.length ? bySku : content.products.map(x => filesFor(x).filter(m => kind(m) === 'product'));
+        slots.forEach((sl, i) => { const list = each[i % Math.max(1, each.length)] ?? []; const m = list[Math.floor(i / Math.max(1, each.length)) % Math.max(1, list.length)];
+          if (m) assign[`${id}/${sl.id}`] = m.id; });
+      } else if (isProduct) {
+        // The plan's pictures for this product first (only files of it: its shots, or photos of it), then the rules'.
+        const own = prod ? filesFor(prod) : [];
+        const fromPlan = (plan?.email.rows[product] ?? []).map(x => own.find(m => m.id === x)).filter((m): m is UserMedia => !!m);
+        const mine = [...fromPlan, ...own.filter(m => !fromPlan.includes(m))];
+        if (prod && !mine.length) notes.push(`${prod.name}: no picture of it among the brief's files -- its section keeps the board's`);
+        slots.forEach((sl, i) => { const m = mine[i % Math.max(1, mine.length)]; if (m) assign[`${id}/${sl.id}`] = m.id; });
+      } else if (['hero', 'section', 'cta', 'copy'].includes(s.kind)) {
+        const shape = (w: number, h: number) => w / h > 1.2 ? 'landscape' : w / h < 0.85 ? 'portrait' : 'square';
+        slots.slice(0, 1).forEach(sl => {
+          const want = shape(sl.box[2], sl.box[3]);
+          const m = (s.kind === 'hero' ? planned(plan?.email.header, 'lifestyle') : undefined) ?? pickLife(want);
+          if (m) assign[`${id}/${sl.id}`] = m.id;
+        });
+      }
+    }
+    if (content.products.length > products.length) notes.push(`${content.products.length - products.length} product(s) beyond the email's 8 sections`);
+    return { ...a, copy, variant: design, parts };
+  });
+  // A desktop and its mobile (a PLP card, the LP) show one picture: the i-th of each, the same lifestyle photo in its
+  // main picture slot (the largest).
+  const mainSlot = (a: Sheet['assets'][number]) => heroSlot.get(a.id);
+  for (const [desk, mob] of only ? [] : [['plp-card-desktop', 'plp-card-mobile'], ['lp-desktop', 'lp-mobile']]) {
+    const ds = assets.filter(a => a.format === desk), ms = assets.filter(a => a.format === mob);
+    for (let i = 0; i < Math.max(ds.length, ms.length); i++) {
+      const m = (i === 0 ? planned(desk === 'lp-desktop' ? plan?.lp : plan?.plp, 'lifestyle') : undefined) ?? pickLife('landscape'); if (!m) break;
+      for (const a of [ds[i], ms[i]]) { const slot = a && mainSlot(a); if (slot) assign[slot] = m.id; }
+    }
+  }
+  // The socials, the story frames and the billboard: their background picture from the plan (the paid sizes share one).
+  if (!only && plan) {
+    let story = 0;
+    for (const a of assets) {
+      const slot = `${sharedRootOf(a.id) ?? a.id}/background/photo`;
+      const m = PAID_SIZES.has(a.format) ? planned(plan.social, 'lifestyle')
+        : a.format === 'paid-social-story' ? planned(plan.story[story++], 'lifestyle')
+        : a.format === 'brand-billboard' ? planned(plan.billboard, 'lifestyle') : undefined;
+      if (m) assign[slot] = m.id;
+    }
+  }
+  // Unplaced first; then, when they run out, the placed ones latest-first -- the email's hero last of all.
+  const photoOrder = only && sheet.photoOrder ? sheet.photoOrder : [...lifestyle.filter(m => !usedLife.has(m.id)).map(m => m.id), ...[...usedLife].reverse()];
+  return { sheet: { ...sheet, assets, edits: { ...sheet.edits, text: texts }, reads, assign, photoOrder }, notes: [...new Set(notes)] };
+}

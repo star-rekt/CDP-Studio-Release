@@ -1,0 +1,430 @@
+{
+ "source": {
+  "file": "BnNvtXUDsvJoIYzEGZIztd",
+  "node": "1:155",
+  "name": "Hero_NewArrivals_Text only"
+ },
+ "size": [
+  1200,
+  679.62
+ ],
+ "frame": {
+  "fill": "#FFFFFF",
+  "paints": [
+   {
+    "type": "SOLID",
+    "color": "#FFFFFF"
+   }
+  ]
+ },
+ "layers": {
+  "1:156": {
+   "name": "Copy",
+   "type": "FRAME",
+   "parent": null,
+   "visible": true,
+   "x": 75,
+   "y": 75,
+   "w": 1050,
+   "h": 529.62
+  },
+  "1:157": {
+   "name": "Jorem Ipsum Dolor Dit  Amet Consetur.",
+   "type": "TEXT",
+   "parent": "1:156",
+   "visible": false,
+   "x": 75,
+   "y": 75,
+   "w": 850,
+   "h": 150,
+   "fill": "#000000",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#000000"
+    }
+   ],
+   "text": {
+    "chars": "Jorem Ipsum Dolor Dit  Amet Consetur.",
+    "family": "Tiempos Headline",
+    "weight": 600,
+    "size": 60,
+    "lineHeight": 75,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "HEIGHT",
+    "trim": false
+   }
+  },
+  "1:158": {
+   "name": "Body Text",
+   "type": "FRAME",
+   "parent": "1:156",
+   "visible": true,
+   "x": 75,
+   "y": 75,
+   "w": 1050,
+   "h": 529.62
+  },
+  "1:159": {
+   "name": "Email Headlines",
+   "type": "INSTANCE",
+   "parent": "1:158",
+   "visible": true,
+   "x": 75,
+   "y": 75,
+   "w": 1050,
+   "h": 150
+  },
+  "I1:159;159:1969": {
+   "name": "Headline",
+   "type": "TEXT",
+   "parent": "1:159",
+   "visible": true,
+   "x": 129.89,
+   "y": 75,
+   "w": 940.22,
+   "h": 150,
+   "fill": "#0A0A0A",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#0A0A0A"
+    }
+   ],
+   "text": {
+    "chars": "New Arrivals\nNew Objectives",
+    "family": "Tiempos Headline",
+    "weight": 600,
+    "size": 70,
+    "lineHeight": 75,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "HEIGHT",
+    "trim": false
+   }
+  },
+  "I1:159;159:1970": {
+   "name": "Subhead not Required",
+   "type": "TEXT",
+   "parent": "1:159",
+   "visible": false,
+   "x": 75,
+   "y": 271.84,
+   "w": 940.22,
+   "h": 54,
+   "fill": "#222222",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#222222"
+    }
+   ],
+   "text": {
+    "chars": "Subhead not Required",
+    "family": "Aktiv Grotesk",
+    "weight": 700,
+    "size": 53.96,
+    "lineHeight": 54.22,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "HEIGHT",
+    "trim": false
+   }
+  },
+  "I1:159;159:1971": {
+   "name": "Body copy should be left aligned in cases where it spans more than four or more lines.",
+   "type": "TEXT",
+   "parent": "1:159",
+   "visible": false,
+   "x": 75,
+   "y": 375.75,
+   "w": 940.22,
+   "h": 46,
+   "fill": "#222222",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#222222"
+    }
+   ],
+   "text": {
+    "chars": "Option description info here",
+    "family": "Flama",
+    "weight": 600,
+    "size": 39.97,
+    "lineHeight": 45.96,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "HEIGHT",
+    "trim": false
+   }
+  },
+  "I1:159;159:1972": {
+   "name": "Email Buttons",
+   "type": "INSTANCE",
+   "parent": "1:159",
+   "visible": false,
+   "x": 373.81,
+   "y": 668.51,
+   "w": 342.6,
+   "h": 95.66,
+   "fill": "#222222",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#222222"
+    }
+   ],
+   "clips": true,
+   "radius": 174.58
+  },
+  "I1:159;159:1972;40:192": {
+   "name": "Frame 36",
+   "type": "FRAME",
+   "parent": "I1:159;159:1972",
+   "visible": false,
+   "x": 373.81,
+   "y": 717.43,
+   "w": 436.72,
+   "h": 34.94
+  },
+  "I1:159;159:1972;40:193": {
+   "name": "Shop Now",
+   "type": "TEXT",
+   "parent": "I1:159;159:1972;40:192",
+   "visible": false,
+   "x": 461.17,
+   "y": 734.9,
+   "w": 262,
+   "h": 0,
+   "fill": "#FFFFFF",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#FFFFFF"
+    }
+   ],
+   "text": {
+    "chars": "Shop Now",
+    "family": "Flama",
+    "weight": 700,
+    "size": 55.91,
+    "lineHeight": 0,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "CENTER",
+    "resize": "WIDTH_AND_HEIGHT",
+    "trim": false
+   }
+  },
+  "1:160": {
+   "name": "Email Headlines",
+   "type": "INSTANCE",
+   "parent": "1:158",
+   "visible": true,
+   "x": 129.5,
+   "y": 290,
+   "w": 941,
+   "h": 136
+  },
+  "I1:160;159:1969": {
+   "name": "Headline",
+   "type": "TEXT",
+   "parent": "1:160",
+   "visible": false,
+   "x": 129.5,
+   "y": 290,
+   "w": 941,
+   "h": 147,
+   "fill": "#222222",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#222222"
+    }
+   ],
+   "text": {
+    "chars": "Headline",
+    "family": "Aktiv Grotesk",
+    "weight": 400,
+    "size": 146,
+    "lineHeight": 146.73,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "HEIGHT",
+    "trim": false
+   }
+  },
+  "I1:160;159:1970": {
+   "name": "Subhead not Required",
+   "type": "TEXT",
+   "parent": "1:160",
+   "visible": false,
+   "x": 129.5,
+   "y": 487,
+   "w": 941,
+   "h": 54,
+   "fill": "#222222",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#222222"
+    }
+   ],
+   "text": {
+    "chars": "Subhead Not Required",
+    "family": "Flama",
+    "weight": 700,
+    "size": 54,
+    "lineHeight": 54.27,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "HEIGHT",
+    "trim": false
+   }
+  },
+  "I1:160;159:1971": {
+   "name": "Body copy should be left aligned in cases where it spans more than four or more lines.",
+   "type": "TEXT",
+   "parent": "1:160",
+   "visible": true,
+   "x": 129.5,
+   "y": 290,
+   "w": 941,
+   "h": 136,
+   "fill": "#222222",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#222222"
+    }
+   ],
+   "text": {
+    "chars": "You set the goal. We’ve got the gear from {brand}.",
+    "family": "Flama",
+    "weight": 600,
+    "size": 54,
+    "lineHeight": 67.5,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "HEIGHT",
+    "trim": false
+   }
+  },
+  "I1:160;159:1972": {
+   "name": "Email Buttons",
+   "type": "INSTANCE",
+   "parent": "1:160",
+   "visible": false,
+   "x": 428.56,
+   "y": 884,
+   "w": 342.88,
+   "h": 95.74,
+   "fill": "#222222",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#222222"
+    }
+   ],
+   "clips": true,
+   "radius": 174.72
+  },
+  "I1:160;159:1972;40:192": {
+   "name": "Frame 36",
+   "type": "FRAME",
+   "parent": "I1:160;159:1972",
+   "visible": false,
+   "x": 428.56,
+   "y": 932.92,
+   "w": 436.72,
+   "h": 34.94
+  },
+  "I1:160;159:1972;40:193": {
+   "name": "Shop Now",
+   "type": "TEXT",
+   "parent": "I1:160;159:1972;40:192",
+   "visible": false,
+   "x": 515.92,
+   "y": 950.39,
+   "w": 262,
+   "h": 0,
+   "fill": "#FFFFFF",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#FFFFFF"
+    }
+   ],
+   "text": {
+    "chars": "Shop Now",
+    "family": "Flama",
+    "weight": 700,
+    "size": 55.91,
+    "lineHeight": 0,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "CENTER",
+    "resize": "WIDTH_AND_HEIGHT",
+    "trim": false
+   }
+  },
+  "1:161": {
+   "name": "Email Buttons",
+   "type": "INSTANCE",
+   "parent": "1:158",
+   "visible": true,
+   "x": 350,
+   "y": 491,
+   "w": 500,
+   "h": 113.62,
+   "rotation": 0,
+   "fill": "#000000",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#000000"
+    }
+   ]
+  },
+  "I1:161;13698:4827": {
+   "name": "CTA UP ",
+   "type": "TEXT",
+   "parent": "1:161",
+   "visible": true,
+   "x": 429,
+   "y": 523,
+   "w": 342,
+   "h": 50,
+   "rotation": 0,
+   "fill": "#FFFFFF",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#FFFFFF"
+    }
+   ],
+   "text": {
+    "chars": "Shop Now",
+    "family": "Flama Condensed",
+    "weight": 700,
+    "size": 50,
+    "lineHeight": 49.66,
+    "letterSpacing": 3,
+    "align": "CENTER",
+    "valign": "CENTER",
+    "resize": "HEIGHT",
+    "trim": false,
+    "case": "UPPER"
+   }
+  }
+ }
+}

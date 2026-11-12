@@ -1,0 +1,17 @@
+{
+  "name": "goggles-carousel",
+  "canvas": { "w": 800, "h": 1050, "background": { "type": "image", "value": "bg/texture.png" } },
+  "form": "frame",
+  "slot": { "x": 153, "y": 330, "w": 494, "h": 494 },
+  "images": [
+    { "src": "goggles/cutout/black-orange.png", "background": "color", "bgColor": "#1d2f3c", "shadow": "contact" },
+    { "src": "goggles/cutout/teal.png",         "background": "color", "bgColor": "#1d2f3c", "shadow": "contact" },
+    { "src": "goggles/cutout/pink.png",         "background": "color", "bgColor": "#1d2f3c", "shadow": "contact" }
+  ],
+  "motion": { "transition": "push", "direction": "left", "hold": 1.15, "move": 0.3, "fps": 12.5 },
+  "indicator": { "type": "dots" },
+  "static": [
+    { "type": "text", "text": "Control Starts\nWith Clarity", "x": 0, "y": 150, "w": 800, "fontSize": 64, "align": "center", "font": "Georgia, serif" },
+    { "type": "text", "text": "SHOP NOW", "x": 300, "y": 930, "w": 200, "fontSize": 22, "align": "center", "color": "#111" }
+  ]
+}

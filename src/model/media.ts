@@ -1,0 +1,174 @@
+/** The media library: everything a placeholder can be filled with.
+ *
+ *  A template is a set of placeholders and the brief fills them. When what the
+ *  brief gave is wrong -- a logo for a brand this campaign is not running, a
+ *  mark that fights the photograph, a picture whose only clear band is pale
+ *  sky -- this is what the designer replaces it from. That is the whole job:
+ *  the composer does not need to be clever about contrast if swapping the
+ *  picture takes two clicks.
+ *
+ *  Vector before raster wherever both exist. An SVG reaches Figma as paths a
+ *  designer can recolour or retype; a PNG arrives as a picture of a logo, and
+ *  that is what 'the images come flattened with logos' meant.
+ */
+
+import { ZONE_LIST, photoUrl } from './compose';
+
+export type Kind = 'photo' | 'product' | 'brand' | 'wordmark' | 'social' | 'mark' | 'texture' | 'video';
+
+export type Item = {
+  id: string;
+  kind: Kind;
+  /** What a brief or a board calls it. */
+  name: string;
+  /** The other names the same thing goes by, so a brief saying 'OR' or 'MH'
+   *  resolves to the right file rather than to nothing. */
+  aka?: string[];
+  file: string;
+  vector: boolean;
+  /** What a designer needs to know to choose it — for a photograph, where
+   *  type can sit on it and what that surface is. */
+  note?: string;
+  /** A knocked-out mark, drawn for a dark ground. The library carries both
+   *  cuts where we hold both, because a reversed logo on paper is invisible
+   *  and that is not something a renderer should have to work out twice. */
+  reversed?: boolean;
+};
+
+const brand = (id: string, name: string, file: string, aka?: string[]): Item =>
+  ({ id: `brand-${id}`, kind: 'brand', name, aka, file: `/logos/brand-${id}.${file}`,
+     vector: file === 'svg', reversed: file === 'svg' });
+
+const mark = (id: string, name: string): Item =>
+  ({ id, kind: 'mark', name, file: `/graphics/${id}.svg`, vector: true });
+
+/** The graphics a designer adds and swaps: Backcountry's own, cut from the CDP boards by the
+ *  template lab (public/graphics/cdp-campaigns-*). SAC's design-system marks are no longer offered.
+ *  Logos come through the logo slots and the Logo gallery, not here. */
+const MARKS: [string, string][] = [
+  ['cdp-campaigns-backcountry-standard-white-1bf3ii', 'Backcountry logo, white'],
+  ['cdp-campaigns-gearhead-pick-m1y0lu', 'Gearhead Pick'],
+  ['cdp-campaigns-pill-202x53-127d19u', 'Summit Club pill, gold'],
+  ['cdp-campaigns-pill-469x100-28-xij9y7', 'Button, Hilo Black'],
+  ['cdp-campaigns-pill-518-31x112-98-66i7a5', 'Button, white'],
+  ['cdp-campaigns-button-rykxde', 'Button, small'],
+  ['cdp-campaigns-pill-328x35-1eylcxh', 'Bar'],
+  ['cdp-campaigns-ellipse-583-1ub4qne', 'Product shadow'],
+  ['cdp-campaigns-vector-1yvxb12', 'Torn paper edge'],
+  ['cdp-campaigns-button-facebook-10n437k', 'Facebook'],
+  ['cdp-campaigns-button-instagram-1ki68uy', 'Instagram'],
+  ['cdp-campaigns-button-twitter-1y6j2wf', 'X (Twitter)'],
+  ['cdp-campaigns-button-youtube-274jw7', 'YouTube'],
+];
+
+/** The photographs, with the band a person reviewed by eye.
+ *
+ *  They were a dropdown of their own, which is why 'move all imagery to the
+ *  media library' needed saying: a designer looking for something that can
+ *  carry type should not have to know that pictures live somewhere else from
+ *  logos and marks. */
+export const PHOTOS: Item[] = ZONE_LIST.map(z => ({
+  id: z.id, kind: 'photo' as const, name: z.id, file: photoUrl(z.id), vector: false,
+  note: `${z.band ?? 'band unrecorded'}${z.surface ? ` — ${z.surface}` : ''}`,
+}));
+
+export const LIBRARY: Item[] = [
+  ...PHOTOS,
+  { id: 'bump-social-photo', kind: 'photo', name: 'Bump social · log crossing',
+    file: '/reference/bump-social-photo.jpg', vector: false,
+    note: 'Original photograph from the Bump paid-social board' },
+  { id: 'flash-email-photo', kind: 'photo', name: 'Flash email · launch',
+    file: '/reference/flash-email-photo.jpg', vector: false },
+  { id: 'flash-hero-photo', kind: 'photo', name: 'Flash desktop and social · hikers',
+    file: '/reference/flash-hero-photo.png', vector: false },
+  ...([0,3,4,5] as const).map(n => ({ id: `bump-hero-photo-${n}`,
+    kind: 'photo' as const, name: `Bump desktop · collage ${n+1}`,
+    file: `/reference/bump-hero-img${n}.png`, vector: false })),
+  ...([
+    ['badge-jacket-blue.png', 'Blue jacket'],
+    ['badge-jacket-yellow.png', 'Yellow jacket'],
+    ['badge-jacket-black.png', 'Black jacket'],
+    ['badge-boot-brown.jpg', 'Brown hiking boot'],
+    ['badge-boot-grey.jpg', 'Grey boot'],
+    ['badge-shoe-beige.jpg', 'Beige walking shoe'],
+  ] as const).map(([file, name]) => ({ id: file, kind: 'product' as const, name,
+    file: `/reference/${file}`, vector: false })),
+  // The roster, pulled as vectors off the DS file's Blake Examples page. Every
+  // one is the REVERSED cut -- white, drawn to be knocked out of a dark ground
+  // or an accent field, which is where a brand strip sits. A dark cut would
+  // need its own pull; none of the current slots wants one.
+  //
+  // The brand strip on the homepage mockup looked like the obvious source and
+  // is not: those nodes are 1200x1200 JPEGs, the brand TILES. 400KB each with
+  // no vector layer at all.
+  brand('the-north-face', 'The North Face', 'svg', ['TNF', 'North Face']),
+  brand('patagonia', 'Patagonia', 'svg', ['Pata']),
+  brand('mountain-hardwear', 'Mountain Hardwear', 'svg', ['MH']),
+  brand('outdoor-research', 'Outdoor Research', 'svg', ['OR']),
+  brand('osprey', 'Osprey', 'svg'),
+  brand('la-sportiva', 'La Sportiva', 'svg'),
+  brand('scarpa', 'Scarpa', 'svg'),
+  brand('smartwool', 'Smartwool', 'svg'),
+  brand('rab', 'Rab', 'svg'),
+
+  // `sac-logo.png` carried a wrong navy "&" (should be the brand green) and
+  // no underline rule -- pulled the real mark off the design system board
+  // (Figma node 759:29603) instead, as a transparent SVG.
+  { id: 'sac-logo', kind: 'wordmark', name: 'Steep & Cheap', file: '/logos/sac-logo-light.svg',
+    vector: true },
+  { id: 'sac-logo-reversed', kind: 'wordmark', name: 'Steep & Cheap, reversed',
+    file: '/logos/sac-logo.svg', vector: true, reversed: true },
+  { id: 'flash-wordmark', kind: 'wordmark', name: 'Flash board Steep & Cheap',
+    file: '/reference/flash-wordmark.svg', vector: true, reversed: true },
+  { id: 'social-facebook', kind: 'social', name: 'Facebook',
+    file: '/logos/social-facebook.png', vector: false },
+  { id: 'social-instagram', kind: 'social', name: 'Instagram',
+    file: '/logos/social-instagram.png', vector: false },
+
+  ...MARKS.map(([id, name]) => mark(id, name)),
+  // No longer a separate catalog item: the real outline is `brush-stroke`
+  // (registered via MARKS above), the same mark Flash's own hero/email
+  // brush uses, recoloured green here instead of a second flattened asset.
+  { id: 'chevron-left', kind: 'mark', name: 'Chevron left',
+    file: '/reference/chevron-left.svg', vector: true },
+  { id: 'chevron-right', kind: 'mark', name: 'Chevron right',
+    file: '/reference/chevron-right.svg', vector: true },
+
+  { id: 'topo', kind: 'texture', name: 'Topo grain', file: '/Topo.png', vector: false },
+];
+
+export const byKind = (kind: Kind) => LIBRARY.filter(i => i.kind === kind);
+
+const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** The library item a brief's wording means, or nothing.
+ *
+ *  Nothing rather than a guess: a brief naming a brand we hold no logo for
+ *  should show as missing, not quietly become whichever logo sorted first. */
+export function find(name: string): Item | undefined {
+  const want = flat(name);
+  if (!want) return undefined;
+  return LIBRARY.find(i => flat(i.name) === want || flat(i.id) === want
+    || (i.aka ?? []).some(a => flat(a) === want));
+}
+
+/** Which library items may fill a slot, from the slot's id.
+ *
+ *  Keyed off the id the renderer gives the element rather than a prop, so a
+ *  slot becomes swappable by being named -- there is no second registry of
+ *  what-can-go-where to keep in step with the renderers. */
+export function offeredFor(slotId: string): Item[] {
+  // Photograph slots are rendered by Picture, not Media. They still belong to
+  // the same library; previously this omission disabled every photo choice.
+  if (/(?:\/photo|\/pic|\/el\/\d+)$/.test(slotId)) return byKind('photo');
+  if (/\/product\/\d+$/.test(slotId)) return byKind('product');
+  if (/\/mark$/.test(slotId)) return byKind('mark');
+  if (/\/brand\/\d+$/.test(slotId)) return byKind('brand');
+  if (/\/wordmark$/.test(slotId)) return byKind('wordmark');
+  if (/\/social\/\d+$/.test(slotId)) return byKind('social');
+  if (/\/grain$|\/fill$/.test(slotId)) return byKind('texture');
+  return [];
+}
+
+/** True when this id names a media slot the library can fill. */
+export const isMediaSlot = (slotId: string) => offeredFor(slotId).length > 0;

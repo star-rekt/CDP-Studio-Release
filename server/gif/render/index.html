@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>gif-lab render</title>
+<style>
+  html, body { margin: 0; background: #fff; overflow: hidden; }
+  #canvas { position: relative; overflow: hidden; }
+  #canvas > * { position: absolute; }
+  .cell { position: absolute; will-change: transform, opacity; }
+  .cell img { position: absolute; display: block; }
+</style>
+<div id="canvas"></div>
+<script type="module" src="./main.js"></script>

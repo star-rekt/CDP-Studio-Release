@@ -1,0 +1,321 @@
+{
+ "source": {
+  "file": "DsjO8k1F6V8TlVRlTOPYpp",
+  "node": "24:4124",
+  "name": "Story_3"
+ },
+ "size": [
+  1080,
+  1920
+ ],
+ "frame": {
+  "fill": "#C4C4C4",
+  "image": true,
+  "crop": [
+   [
+    0.44913,
+    0,
+    0.16265
+   ],
+   [
+    0,
+    1.00021,
+    0
+   ]
+  ],
+  "images": [
+   {
+    "ref": "441e46c93e8e6c68c9a559d59993013624edecac",
+    "mode": "STRETCH"
+   }
+  ],
+  "paints": [
+   {
+    "type": "IMAGE",
+    "ref": "441e46c93e8e6c68c9a559d59993013624edecac",
+    "mode": "STRETCH",
+    "crop": [
+     [
+      0.44913,
+      0,
+      0.16265
+     ],
+     [
+      0,
+      1.00021,
+      0
+     ]
+    ]
+   }
+  ]
+ },
+ "layers": {
+  "24:4125": {
+   "name": "IG Story Bottom Elements",
+   "type": "INSTANCE",
+   "parent": null,
+   "visible": false,
+   "x": 45.13,
+   "y": 1738,
+   "w": 1005.78,
+   "h": 77.84
+  },
+  "I24:4125;125:9901": {
+   "name": "Input_Field",
+   "type": "GROUP",
+   "parent": "24:4125",
+   "visible": false,
+   "x": 45.13,
+   "y": 1738,
+   "w": 1005.78,
+   "h": 77.84,
+   "radius": 56.41
+  },
+  "I24:4125;125:9902": {
+   "name": "Base",
+   "type": "RECTANGLE",
+   "parent": "I24:4125;125:9901",
+   "visible": false,
+   "x": 45.13,
+   "y": 1738,
+   "w": 1005.78,
+   "h": 77.84,
+   "stroke": {
+    "color": "#FFFFFF",
+    "weight": 0.56,
+    "align": "INSIDE"
+   },
+   "radius": 56.41
+  },
+  "I24:4125;125:9903": {
+   "name": "Reply to Backcountry",
+   "type": "TEXT",
+   "parent": "I24:4125;125:9901",
+   "visible": false,
+   "x": 105.76,
+   "y": 1757.6,
+   "w": 424.42,
+   "h": 34.18,
+   "fill": "#FFFFFF",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#FFFFFF"
+    }
+   ],
+   "text": {
+    "chars": "Reply to Backcountry",
+    "family": "Aktiv Grotesk",
+    "weight": 400,
+    "size": 29.9,
+    "lineHeight": 38.27,
+    "letterSpacing": -0.11,
+    "align": "LEFT",
+    "valign": "TOP",
+    "resize": "NONE",
+    "trim": false
+   }
+  },
+  "24:4126": {
+   "name": "Explore the latest from Picture Organic",
+   "type": "TEXT",
+   "parent": null,
+   "visible": true,
+   "x": 110,
+   "y": 1562,
+   "w": 860,
+   "h": 57,
+   "fill": "#FFFFFF",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#FFFFFF"
+    }
+   ],
+   "text": {
+    "chars": "Explore the latest from Picture Organic",
+    "family": "Flama",
+    "weight": 600,
+    "size": 50,
+    "lineHeight": 57.5,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "WIDTH_AND_HEIGHT",
+    "trim": false
+   }
+  },
+  "24:4127": {
+   "name": "IG Link",
+   "type": "FRAME",
+   "parent": null,
+   "visible": true,
+   "x": 280.36,
+   "y": 1679,
+   "w": 518.31,
+   "h": 112.98,
+   "fill": "#FFFFFF",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#FFFFFF"
+    }
+   ],
+   "radius": 19.98
+  },
+  "24:4128": {
+   "name": "Exclude",
+   "type": "BOOLEAN_OPERATION",
+   "parent": "24:4127",
+   "visible": false,
+   "x": 310.33,
+   "y": 1705.42,
+   "w": 49.37,
+   "h": 59.95,
+   "paints": [
+    {
+     "type": "GRADIENT",
+     "css": "linear-gradient(90.1deg, rgba(178, 2, 187, 1) 49.9%, rgba(36, 44, 227, 1) 1430.86%)"
+    }
+   ],
+   "path": "M24.6855 0C38.3332 6.49395e-05 49.371 11.0379 49.3711 24.6855C49.3711 43.1744 24.7534 59.9051 24.6855 59.9512C24.6855 59.9512 0 43.2 0 24.6855C0.000117582 11.0379 11.0379 0 24.6855 0ZM24.6855 17.6328C20.7904 17.633 17.6328 20.7903 17.6328 24.6855C17.6329 28.5807 20.7904 31.7381 24.6855 31.7383C28.5808 31.7383 31.7392 28.5808 31.7393 24.6855C31.7393 20.7902 28.5809 17.6328 24.6855 17.6328Z"
+  },
+  "24:4129": {
+   "name": "basic / location_outline",
+   "type": "VECTOR",
+   "parent": "24:4128",
+   "visible": false,
+   "x": 310.33,
+   "y": 1705.42,
+   "w": 49.37,
+   "h": 59.95,
+   "fill": "#2E3A59",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#2E3A59"
+    }
+   ],
+   "path": "M0 24.6859C0 43.2003 24.6859 59.9514 24.6859 59.9514C24.6859 59.9514 49.3717 43.2003 49.3717 24.6859C49.3717 11.0381 38.3336 0 24.6859 0C11.0381 0 0 11.0381 0 24.6859Z",
+   "evenodd": true
+  },
+  "24:4130": {
+   "name": "Ellipse 65",
+   "type": "ELLIPSE",
+   "parent": "24:4128",
+   "visible": false,
+   "x": 327.96,
+   "y": 1723.05,
+   "w": 14.11,
+   "h": 14.11,
+   "fill": "#C4C4C4",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#C4C4C4"
+    }
+   ],
+   "path": "M14.1062 7.05311C14.1062 10.9484 10.9484 14.1062 7.05311 14.1062C3.15778 14.1062 0 10.9484 0 7.05311C0 3.15778 3.15778 0 7.05311 0C10.9484 0 14.1062 3.15778 14.1062 7.05311Z"
+  },
+  "24:4131": {
+   "name": "Vector 1",
+   "type": "VECTOR",
+   "parent": "24:4127",
+   "visible": false,
+   "x": 377.19,
+   "y": 1702.3,
+   "w": 56.28,
+   "h": 66.2
+  },
+  "24:4132": {
+   "name": "IG CTA 1",
+   "type": "RECTANGLE",
+   "parent": "24:4127",
+   "visible": true,
+   "x": 310.33,
+   "y": 1696.77,
+   "w": 70.88,
+   "h": 77.44,
+   "image": true,
+   "crop": [
+    [
+     0.10303,
+     0,
+     0.01837
+    ],
+    [
+     0,
+     0.69277,
+     0.17333
+    ]
+   ],
+   "images": [
+    {
+     "ref": "2e4e2b67d7f41a4aecc654678869ffd7b03d0205",
+     "mode": "STRETCH"
+    }
+   ],
+   "paints": [
+    {
+     "type": "IMAGE",
+     "ref": "2e4e2b67d7f41a4aecc654678869ffd7b03d0205",
+     "mode": "STRETCH",
+     "crop": [
+      [
+       0.10303,
+       0,
+       0.01837
+      ],
+      [
+       0,
+       0.69277,
+       0.17333
+      ]
+     ]
+    }
+   ]
+  },
+  "24:4133": {
+   "name": "Shop NOw",
+   "type": "TEXT",
+   "parent": "24:4127",
+   "visible": true,
+   "x": 398.7,
+   "y": 1691.49,
+   "w": 370,
+   "h": 88,
+   "fill": "#859DB4",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#859DB4"
+    }
+   ],
+   "text": {
+    "chars": "Shop NOw",
+    "family": "Dosis",
+    "weight": 500,
+    "size": 87.43,
+    "lineHeight": 87.43,
+    "letterSpacing": -1.25,
+    "align": "LEFT",
+    "valign": "TOP",
+    "resize": "WIDTH_AND_HEIGHT",
+    "trim": false,
+    "case": "UPPER"
+   }
+  }
+ },
+ "assets": {
+  "2e4e2b67d7f41a4aecc654678869ffd7b03d0205": {
+   "src": "/figma-assets/cdp-campaigns/2e4e2b67d7f41a4aecc654678869ffd7b03d0205.png",
+   "w": 515,
+   "h": 85
+  },
+  "441e46c93e8e6c68c9a559d59993013624edecac": {
+   "src": "/figma-assets/cdp-campaigns/441e46c93e8e6c68c9a559d59993013624edecac.jpg",
+   "w": 2400,
+   "h": 1915
+  }
+ }
+}

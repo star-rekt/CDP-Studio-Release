@@ -1,0 +1,9 @@
+# CDP Studio release mirror: the built app (dist/, dist-desktop/, plugin/dist/) and its source, as the installed app
+# runs them. Never: installed packages, campaign data, tokens, installer output.
+node_modules
+data/
+.env
+content-seed
+desktop-release
+*.tmp
+.DS_Store

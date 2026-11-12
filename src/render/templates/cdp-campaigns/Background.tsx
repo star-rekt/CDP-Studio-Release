@@ -1,0 +1,151 @@
+/** A CDP hero's background as a slot: the board's own (a gradient, textures
+ *  blended over it -- not one photo) until a picture or a GIF is picked, then
+ *  that, with everything on the hero over it. A background has no surface of
+ *  its own (on Cardiff's hero, the GIF's frames lie over it), so a click on
+ *  any bare part of the hero -- not on a photo, a logo, a line of copy or a
+ *  button -- selects it. */
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { Picture } from '../../../edit/Picture';
+import { useEdits, moveOf, sizeOf } from '../../../edit/store';
+import { canvasZoom, pick } from '../../../edit/Editable';
+import { CopyBlock } from '../../../edit/autoPlace';
+import type { Zone } from '../../../model/compose';
+
+/** The hero, drawn as it is: a click that lands on none of its slots selects its background. */
+export function CdpHeroClick({ background, children }: { background: string; children: ReactNode }) {
+  const api = useEdits(), wrap = useRef<HTMLDivElement>(null);
+  const click = (e: MouseEvent) => {
+    if (api.mode !== 'edit') return;
+    const hit = (e.target as Element).closest('[data-id]');
+    if (hit && wrap.current?.contains(hit)) return;
+    e.stopPropagation();
+    api.select(background);
+  };
+  return <div ref={wrap} style={{ display: 'contents' }} onClick={click}>{children}</div>;
+}
+
+export function CdpBackground({ id, zone, box, board, bare, hero }: {
+  id: string; zone: Zone; box: CSSProperties;
+  /** The board's background and what's on it, as drawn. */
+  board: ReactNode;
+  /** What's on it, without the background. */
+  bare: ReactNode;
+  /** The background is the hero frame's own: a click on its bare art selects it. */
+  hero?: boolean;
+}) {
+  const api = useEdits();
+  const pic = api.edits.pic[id], gif = api.edits.gif?.[id];
+  const chosen = !!gif || (!!(pic?.url || pic?.zone) && !pic?.hidden);
+  const drawn = chosen ? <><Picture id={id} zone={zone} slot style={{ ...box, overflow: 'hidden' }} />{bare}</> : board;
+  return hero ? <CdpHeroClick background={id}>{drawn}</CdpHeroClick> : drawn;
+}
+
+/** A press on a button's words: a click edits them; a drag (past 4 px) moves the whole button and selects it -- on a
+ *  social the words fill the pill, so this is the only way to reach the button itself. */
+function useWordsDrag(id: string) {
+  const api = useEdits();
+  return (e: MouseEvent) => {
+    if (api.mode !== 'edit' || e.button !== 0 || !(e.target as Element).closest?.('.ed')) return;
+    const x0 = e.clientX, y0 = e.clientY, { dx, dy } = moveOf(api.edits, id), z = canvasZoom(e.currentTarget) || 1;
+    let dragging = false;
+    const move = (m: globalThis.MouseEvent) => {
+      if (!dragging && Math.hypot(m.clientX - x0, m.clientY - y0) < 4) return;
+      if (!dragging) { dragging = true; api.select(id); window.getSelection()?.removeAllRanges(); (document.activeElement as HTMLElement | null)?.blur?.(); }
+      m.preventDefault();
+      api.nudge(id, dx + (m.clientX - x0) / z, dy + (m.clientY - y0) / z);
+    };
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  };
+}
+
+/** A button -- its pill or picture, its label, an arrow -- moved as one: a drag on it (not on
+ *  its words, which stay editable; Alt-drag moves from them too). */
+export function CdpMove({ id, children }: { id: string; children: ReactNode }) {
+  const api = useEdits(), wrap = useRef<HTMLDivElement>(null), words = useWordsDrag(id);
+  const on = api.mode === 'edit', picked = api.selected === id;
+  const mv = moveOf(api.edits, id), sc = sizeOf(api.edits, id);
+  // What it holds, measured: the board's layers take no clicks, so the button's own area is a hit box under its words
+  // -- a press on the pill or the arrow selects and drags the button, a press on its words edits them.
+  const [area, setArea] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = wrap.current; if (!el) return;
+    const measure = () => {
+      const z = canvasZoom(el) || 1, o = el.getBoundingClientRect();
+      // Only what draws: a colour, a picture, words, a vector -- not a frame's empty box (a button instance is often far
+      // taller than its pill).
+      const draws = (k: Element) => {
+        if ((k as HTMLElement).dataset?.hit !== undefined) return false;
+        if (k.tagName === 'IMG' || k.tagName === 'svg' || k.closest('svg')) return true;
+        if ([...k.childNodes].some(n => n.nodeType === 3 && n.textContent?.trim())) return true;
+        const cs = getComputedStyle(k);
+        return cs.backgroundImage !== 'none' || (!/rgba\([^)]*,\s*0\)|transparent/.test(cs.backgroundColor) && cs.backgroundColor !== '')
+          || parseFloat(cs.borderTopWidth) > 0 || !!cs.webkitMaskImage && cs.webkitMaskImage !== 'none';
+      };
+      let rs = [...el.querySelectorAll('*')].filter(draws).map(k => k.getBoundingClientRect()).filter(r => r.width && r.height);
+      // The button frame's own fill (an instance often far taller than its pill, filled white on white) is its ground,
+      // not the button: dropped when something else draws inside it.
+      const frame = el.firstElementChild?.getBoundingClientRect();
+      const same = (r: DOMRect) => !!frame && Math.abs(r.left - frame.left) < 2 && Math.abs(r.top - frame.top) < 2 && Math.abs(r.width - frame.width) < 2 && Math.abs(r.height - frame.height) < 2;
+      if (rs.some(r => !same(r))) rs = rs.filter(r => !same(r));
+      if (!rs.length) return;
+      const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top));
+      const r = Math.max(...rs.map(r => r.right)), b = Math.max(...rs.map(r => r.bottom));
+      // In the wrapper's own px, before its move and size.
+      setArea({ left: (l - o.left) / z / sc, top: (t - o.top) / z / sc, width: (r - l) / z / sc, height: (b - t) / z / sc });
+    };
+    measure(); void document.fonts?.ready.then(measure);
+  }, [sc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drag = (e: MouseEvent) => {
+    if (!on) return;
+    e.preventDefault(); e.stopPropagation();
+    pick(api, id, e);
+    const x0 = e.clientX, y0 = e.clientY, { dx, dy } = mv, z = canvasZoom(e.currentTarget) || 1;
+    const move = (m: globalThis.MouseEvent) => api.nudge(id, dx + (m.clientX - x0) / z, dy + (m.clientY - y0) / z);
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  };
+  const origin = area ? `${area.left + area.width / 2}px ${area.top + area.height / 2}px` : '0 0';
+  return <div ref={wrap} data-id={id} onMouseDownCapture={words} className={'mv' + (on ? ' on' : '') + (picked ? ' picked' : '')}
+    style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, transformOrigin: origin,
+      transform: `translate(${mv.dx}px, ${mv.dy}px)${sc !== 1 ? ` scale(${sc})` : ''}` }}>
+    {area && <div data-hit="" onMouseDown={drag} onClick={e => e.stopPropagation()}
+      title={on ? 'Drag to move the button · size in the editor panel' : undefined}
+      style={{ position: 'absolute', ...area, pointerEvents: on ? 'auto' : 'none', cursor: on ? 'move' : undefined,
+        outline: picked ? '2px solid #3b82f6' : undefined }} />}
+    {children}
+  </div>;
+}
+
+/** A section's copy group (its lines, its brush stroke, its button) as one block, which smart
+ *  placement moves clear of the subject of the photo under it (autoPlace.tsx). */
+export function CdpCopyBlock({ id, children }: { id: string; children: ReactNode }) {
+  const { edits } = useEdits();
+  return <CopyBlock id={id} edits={edits}>{children}</CopyBlock>;
+}
+
+/** A button laid out in flow (a coded format's: a pill in a row, a banner's underlined call to action) moved and sized as
+ *  one, like CdpMove: a press on its ground selects and drags it, a press on its words edits them. */
+export function CdpButton({ id, children, style }: { id: string; children: ReactNode; style?: CSSProperties }) {
+  const api = useEdits(), on = api.mode === 'edit', picked = api.selected === id, words = useWordsDrag(id);
+  const mv = moveOf(api.edits, id), sc = sizeOf(api.edits, id);
+  const drag = (e: MouseEvent) => {
+    if (!on) return;
+    e.preventDefault(); e.stopPropagation();
+    pick(api, id, e);
+    const x0 = e.clientX, y0 = e.clientY, { dx, dy } = mv, z = canvasZoom(e.currentTarget) || 1;
+    const move = (m: globalThis.MouseEvent) => api.nudge(id, dx + (m.clientX - x0) / z, dy + (m.clientY - y0) / z);
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  };
+  return <div data-id={id} onMouseDownCapture={words} className={'mv' + (on ? ' on' : '') + (picked ? ' picked' : '')}
+    style={{ position: 'relative', display: 'inline-block', flex: 'none', ...style,
+      transform: `translate(${mv.dx}px, ${mv.dy}px)${sc !== 1 ? ` scale(${sc})` : ''}` }}>
+    <div data-hit="" onMouseDown={drag} onClick={e => e.stopPropagation()}
+      title={on ? 'Drag to move the button · size in the editor panel' : undefined}
+      style={{ position: 'absolute', inset: 0, pointerEvents: on ? 'auto' : 'none', cursor: on ? 'move' : undefined,
+        outline: picked ? '2px solid #3b82f6' : undefined }} />
+    <div style={{ position: 'relative', pointerEvents: 'none' }}><div style={{ pointerEvents: 'auto', display: 'inline-block' }}>{children}</div></div>
+  </div>;
+}
+

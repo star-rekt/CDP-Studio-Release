@@ -1,0 +1,78 @@
+/* The board fonts the Adobe kit lacks, shipped with the app (internal): Quiet
+ * Sans's other weights (the kit serves 400 and 700 only -- 600 and 800 are
+ * set under the kit's own name too, so they join it), Tiempos Headline,
+ * and the org's Flama, Flama Condensed, Bright Topic and Aktiv Grotesk.
+ * Tiempos Headline is the org's web cut where it has the weight (the trial
+ * cut has 67 glyphs; same widths), the trial cut for the rest. Flama's
+ * weights are the ones Figma gives its styles (Book 550, Basic 600, Medium
+ * 650, Bold 750, read from the boards; the others in between by guess), so a
+ * compiled board asks for the cut it was drawn in. Loaded by src/main.tsx. */
+@font-face { font-family: "Quiet Sans"; font-weight: 250; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20QuietSansExtraLight.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 250; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20QuietSansExtraLight.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 250; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20ExtraLight%20Italic.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 250; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20ExtraLight%20Italic.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 300; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20QuietSansLight.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 300; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20QuietSansLight.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 300; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20Light%20Italic.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 300; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20Light%20Italic.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 400; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20QuietSansRegular.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 400; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20QuietSansRegular.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 400; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20Italic.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 400; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20Italic.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 600; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20QuietSansSemiBold.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 600; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20QuietSansSemiBold.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 600; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20SemiBold%20Italic.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 600; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20SemiBold%20Italic.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 700; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20Bold.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 700; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20Bold.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 700; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20Bold%20Italic.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 700; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20Bold%20Italic.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 800; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20QuietSansExtraBold.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 800; font-style: normal; font-display: block; src: url("/fonts/Flatit%20%20QuietSansExtraBold.otf"); }
+@font-face { font-family: "Quiet Sans"; font-weight: 800; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20ExtraBold%20Italic.otf"); }
+@font-face { font-family: "quiet-sans"; font-weight: 800; font-style: italic; font-display: block; src: url("/fonts/Flatit%20%20Quiet%20Sans%20ExtraBold%20Italic.otf"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 300; font-style: normal; font-display: block; src: url("/fonts/tiempos-headline-light.woff2"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 300; font-style: italic; font-display: block; src: url("/fonts/TestTiemposHeadline-LightItalic-BF66457a5088153.otf"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 400; font-style: normal; font-display: block; src: url("/fonts/tiempos-headline-regular.woff2"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 400; font-style: italic; font-display: block; src: url("/fonts/TestTiemposHeadline-RegularItalic-BF66457a5091d70.otf"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 500; font-style: normal; font-display: block; src: url("/fonts/tiempos-headline-medium.woff2"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 500; font-style: italic; font-display: block; src: url("/fonts/TestTiemposHeadline-MediumItalic-BF66457a50b4260.otf"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 600; font-style: normal; font-display: block; src: url("/fonts/tiempos-headline-semibold.woff2"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 600; font-style: italic; font-display: block; src: url("/fonts/tiempos-headline-semibold-italic.woff2"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 700; font-style: normal; font-display: block; src: url("/fonts/tiempos-headline-bold.woff2"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 700; font-style: italic; font-display: block; src: url("/fonts/TestTiemposHeadline-BoldItalic-BF66457a5072af7.otf"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 900; font-style: normal; font-display: block; src: url("/fonts/TestTiemposHeadline-Black-BF66457a50e385b.otf"); }
+@font-face { font-family: "Tiempos Headline"; font-weight: 900; font-style: italic; font-display: block; src: url("/fonts/TestTiemposHeadline-BlackItalic-BF66457a505495d.otf"); }
+@font-face { font-family: "Flama"; font-weight: 300; font-style: normal; font-display: block; src: url("/fonts/Flama-Light.woff"); }
+@font-face { font-family: "Flama"; font-weight: 550; font-style: normal; font-display: block; src: url("/fonts/Flama-Book.woff"); }
+@font-face { font-family: "Flama"; font-weight: 600; font-style: normal; font-display: block; src: url("/fonts/Flama-Basic.woff"); }
+@font-face { font-family: "Flama"; font-weight: 650; font-style: normal; font-display: block; src: url("/fonts/Flama-Medium.woff"); }
+@font-face { font-family: "Flama"; font-weight: 700; font-style: normal; font-display: block; src: url("/fonts/Flama-Semibold.woff"); }
+@font-face { font-family: "Flama"; font-weight: 750; font-style: normal; font-display: block; src: url("/fonts/Flama-Bold.woff"); }
+@font-face { font-family: "Flama"; font-weight: 800; font-style: normal; font-display: block; src: url("/fonts/Flama-Extrabold.woff"); }
+@font-face { font-family: "Flama"; font-weight: 900; font-style: normal; font-display: block; src: url("/fonts/Flama-Black.woff"); }
+@font-face { font-family: "Flama"; font-weight: 550; font-style: italic; font-display: block; src: url("/fonts/Flama-BookItalic.woff"); }
+@font-face { font-family: "Flama Condensed"; font-weight: 600; font-style: normal; font-display: block; src: url("/fonts/FlamaCondensed-Book.woff"); }
+@font-face { font-family: "Flama Condensed"; font-weight: 550; font-style: normal; font-display: block; src: url("/fonts/FlamaCondensed-Book.woff"); }
+@font-face { font-family: "Flama Condensed"; font-weight: 650; font-style: normal; font-display: block; src: url("/fonts/FlamaCondensed-Medium.woff"); }
+@font-face { font-family: "Flama Condensed"; font-weight: 700; font-style: normal; font-display: block; src: url("/fonts/FlamaCondensed-Semibold.woff"); }
+@font-face { font-family: "Flama Condensed"; font-weight: 750; font-style: normal; font-display: block; src: url("/fonts/FlamaCondensed-Bold.woff"); }
+@font-face { font-family: "Bright Topic"; font-weight: 300; font-style: normal; font-display: block; src: url("/fonts/BrightTopic-Light.otf"); }
+@font-face { font-family: "Bright Topic"; font-weight: 400; font-style: normal; font-display: block; src: url("/fonts/BrightTopic-Regular.otf"); }
+@font-face { font-family: "Bright Topic"; font-weight: 700; font-style: normal; font-display: block; src: url("/fonts/BrightTopic-Bold.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 100; font-style: normal; font-display: block; src: url("/fonts/AktivGrotesk-Hairline.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 100; font-style: italic; font-display: block; src: url("/fonts/AktivGrotesk-HairlineItalic.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 200; font-style: normal; font-display: block; src: url("/fonts/AktivGrotesk-Thin.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 200; font-style: italic; font-display: block; src: url("/fonts/AktivGrotesk-ThinItalic.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 300; font-style: normal; font-display: block; src: url("/fonts/AktivGrotesk-Light.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 300; font-style: italic; font-display: block; src: url("/fonts/AktivGrotesk-LightItalic.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 400; font-style: normal; font-display: block; src: url("/fonts/AktivGrotesk-Regular.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 400; font-style: italic; font-display: block; src: url("/fonts/AktivGrotesk-Italic.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 500; font-style: normal; font-display: block; src: url("/fonts/AktivGrotesk-Medium.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 500; font-style: italic; font-display: block; src: url("/fonts/AktivGrotesk-MediumItalic.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 700; font-style: normal; font-display: block; src: url("/fonts/AktivGrotesk-Bold.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 700; font-style: italic; font-display: block; src: url("/fonts/AktivGrotesk-BoldItalic.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 800; font-style: normal; font-display: block; src: url("/fonts/AktivGrotesk-XBold.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 800; font-style: italic; font-display: block; src: url("/fonts/AktivGrotesk-XBoldItalic.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 900; font-style: normal; font-display: block; src: url("/fonts/AktivGrotesk-Black.otf"); }
+@font-face { font-family: "Aktiv Grotesk"; font-weight: 900; font-style: italic; font-display: block; src: url("/fonts/AktivGrotesk-BlackItalic.otf"); }

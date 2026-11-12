@@ -1,0 +1,34 @@
+appId: com.backcountry.cdp-studio
+productName: CDP Studio
+asar: true
+# The background remover's runtime (server/cutout.ts): native binaries load from outside the archive.
+asarUnpack:
+  - node_modules/onnxruntime-node/**
+  - node_modules/sharp/**
+  - node_modules/@img/**
+directories:
+  output: desktop-release
+files:
+  - package.json
+  - desktop/**
+extraResources:
+  - from: content-seed
+    to: content-seed
+mac:
+  category: public.app-category.graphics-design
+  identity: null
+  target:
+    - pkg
+pkg:
+  installLocation: /Applications
+  allowAnywhere: false
+  allowCurrentUserHome: true
+  allowRootDirectory: true
+  isRelocatable: false
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

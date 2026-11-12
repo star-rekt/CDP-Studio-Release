@@ -1,0 +1,256 @@
+{
+ "source": {
+  "file": "DsjO8k1F6V8TlVRlTOPYpp",
+  "node": "24:4115",
+  "name": "Story_2"
+ },
+ "size": [
+  1080,
+  1920
+ ],
+ "frame": {
+  "fill": "#C4C4C4",
+  "image": true,
+  "crop": [
+   [
+    0,
+    -0.78122,
+    0.78134
+   ],
+   [
+    0.65907,
+    0,
+    -0.0002
+   ]
+  ],
+  "images": [
+   {
+    "ref": "33928d3549c0e9a91d591b55c6700de532f165f6",
+    "mode": "STRETCH"
+   }
+  ],
+  "paints": [
+   {
+    "type": "IMAGE",
+    "ref": "33928d3549c0e9a91d591b55c6700de532f165f6",
+    "mode": "STRETCH",
+    "crop": [
+     [
+      0,
+      -0.78122,
+      0.78134
+     ],
+     [
+      0.65907,
+      0,
+      -0.0002
+     ]
+    ]
+   }
+  ]
+ },
+ "layers": {
+  "24:4116": {
+   "name": "IG Story Bottom Elements",
+   "type": "INSTANCE",
+   "parent": null,
+   "visible": false,
+   "x": 45.13,
+   "y": 1738,
+   "w": 1005.78,
+   "h": 77.84
+  },
+  "I24:4116;125:9901": {
+   "name": "Input_Field",
+   "type": "GROUP",
+   "parent": "24:4116",
+   "visible": false,
+   "x": 45.13,
+   "y": 1738,
+   "w": 1005.78,
+   "h": 77.84,
+   "radius": 56.41
+  },
+  "I24:4116;125:9902": {
+   "name": "Base",
+   "type": "RECTANGLE",
+   "parent": "I24:4116;125:9901",
+   "visible": false,
+   "x": 45.13,
+   "y": 1738,
+   "w": 1005.78,
+   "h": 77.84,
+   "stroke": {
+    "color": "#FFFFFF",
+    "weight": 0.56,
+    "align": "INSIDE"
+   },
+   "radius": 56.41
+  },
+  "I24:4116;125:9903": {
+   "name": "Reply to Backcountry",
+   "type": "TEXT",
+   "parent": "I24:4116;125:9901",
+   "visible": false,
+   "x": 105.76,
+   "y": 1757.6,
+   "w": 424.42,
+   "h": 34.18,
+   "fill": "#FFFFFF",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#FFFFFF"
+    }
+   ],
+   "text": {
+    "chars": "Reply to Backcountry",
+    "family": "Aktiv Grotesk",
+    "weight": 400,
+    "size": 29.9,
+    "lineHeight": 38.27,
+    "letterSpacing": -0.11,
+    "align": "LEFT",
+    "valign": "TOP",
+    "resize": "NONE",
+    "trim": false
+   }
+  },
+  "24:4117": {
+   "name": "Group 2636",
+   "type": "GROUP",
+   "parent": null,
+   "visible": false,
+   "x": 170.77,
+   "y": 876.5,
+   "w": 739,
+   "h": 181
+  },
+  "24:4118": {
+   "name": "Rectangle 1444",
+   "type": "RECTANGLE",
+   "parent": "24:4117",
+   "visible": false,
+   "x": 269.77,
+   "y": 876.5,
+   "w": 537,
+   "h": 50,
+   "fill": "#050E128F",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#050E128F"
+    }
+   ],
+   "blur": 99.7
+  },
+  "24:4119": {
+   "name": "Rectangle 1445",
+   "type": "RECTANGLE",
+   "parent": "24:4117",
+   "visible": false,
+   "x": 170.77,
+   "y": 988.5,
+   "w": 739,
+   "h": 69,
+   "fill": "#050E128F",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#050E128F"
+    }
+   ],
+   "blur": 99.7
+  },
+  "24:4121": {
+   "name": "Rectangle 1447",
+   "type": "RECTANGLE",
+   "parent": null,
+   "visible": true,
+   "x": 88,
+   "y": 111,
+   "w": 904,
+   "h": 1699,
+   "fill": "#F6F7F9",
+   "image": true,
+   "crop": [
+    [
+     0.26613,
+     -0.44127,
+     0.54985
+    ],
+    [
+     0.3195,
+     0.68062,
+     -0.00008
+    ]
+   ],
+   "images": [
+    {
+     "ref": "170f805e308c00e8816b6888512e052d06f2dea9",
+     "mode": "STRETCH"
+    }
+   ],
+   "paints": [
+    {
+     "type": "IMAGE",
+     "ref": "170f805e308c00e8816b6888512e052d06f2dea9",
+     "mode": "STRETCH",
+     "crop": [
+      [
+       0.26613,
+       -0.44127,
+       0.54985
+      ],
+      [
+       0.3195,
+       0.68062,
+       -0.00008
+      ]
+     ]
+    }
+   ]
+  },
+  "24:4173": {
+   "name": "Organic gear for shared adventures",
+   "type": "TEXT",
+   "parent": null,
+   "visible": true,
+   "x": 182,
+   "y": 1532,
+   "w": 716,
+   "h": 117,
+   "fill": "#121212",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#121212"
+    }
+   ],
+   "text": {
+    "chars": "Organic gear for shared adventures",
+    "family": "Flama",
+    "weight": 600,
+    "size": 50,
+    "lineHeight": 57.5,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "NONE",
+    "trim": false
+   }
+  }
+ },
+ "assets": {
+  "170f805e308c00e8816b6888512e052d06f2dea9": {
+   "src": "/figma-assets/cdp-campaigns/170f805e308c00e8816b6888512e052d06f2dea9.jpg",
+   "w": 2400,
+   "h": 1763
+  },
+  "33928d3549c0e9a91d591b55c6700de532f165f6": {
+   "src": "/figma-assets/cdp-campaigns/33928d3549c0e9a91d591b55c6700de532f165f6.jpg",
+   "w": 2400,
+   "h": 1600
+  }
+ }
+}

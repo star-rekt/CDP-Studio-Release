@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tokens</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; color: #242424; background: #f7f7f4; margin: 0; }
+  main { max-width: 520px; margin: 24px auto; padding: 0 24px; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  h2 { font-size: 17px; margin: 22px 0 2px; }
+  p { margin: 4px 0 10px; color: #555; }
+  input { width: 100%; box-sizing: border-box; font: 14px ui-monospace, monospace; padding: 9px 10px;
+    border: 1px solid #c9c9c1; border-radius: 6px; background: white; }
+  button { border: 0; border-radius: 6px; background: #222; color: white; font: inherit; padding: 8px 12px; cursor: pointer; margin: 10px 7px 0 0; }
+  button.secondary { background: #e5e7e1; color: #242424; }
+  button:disabled { opacity: .5; cursor: default; }
+  .state { min-height: 1.5em; margin-top: 10px; }
+  .ok { color: #3f7d16; } .bad { color: #b3261e; }
+  small { color: #626262; }
+</style>
+<main>
+  <h1>Tokens</h1>
+  <p><small>Saved only on this computer, in CDP Studio's own settings folder, never in a campaign or a repo.</small></p>
+
+  <section data-kind="figma">
+    <h2>Figma</h2>
+    <p>The Figma image gallery and the brand logo search. In Figma: Settings → Security → Personal access tokens
+      (read-only file access is enough).</p>
+    <input type="password" placeholder="figd_…" autocomplete="off" spellcheck="false">
+    <div><button class="save">Save</button><button class="remove secondary">Remove</button><button class="help secondary">How to create one</button></div>
+    <p class="state"></p>
+  </section>
+
+  <section data-kind="wrike">
+    <h2>Wrike</h2>
+    <p>Fetching a brief and its files from a Wrike link. In Wrike: Apps &amp; Integrations → API → create a permanent
+      access token (read access is enough).</p>
+    <input type="password" placeholder="eyJ…" autocomplete="off" spellcheck="false">
+    <div><button class="save">Save</button><button class="remove secondary">Remove</button><button class="help secondary">How to create one</button></div>
+    <p class="state"></p>
+  </section>
+</main>
+<script src="token.js"></script>
+</html>

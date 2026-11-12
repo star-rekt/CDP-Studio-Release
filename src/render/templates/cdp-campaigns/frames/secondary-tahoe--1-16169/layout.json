@@ -1,0 +1,178 @@
+{
+ "source": {
+  "file": "MPPcYmv2NtobCAHf0MD5X8",
+  "node": "1:16169",
+  "name": "Secondary_Tahoe"
+ },
+ "size": [
+  1200,
+  665
+ ],
+ "frame": {
+  "fill": "#FFFFFF",
+  "paints": [
+   {
+    "type": "SOLID",
+    "color": "#FFFFFF"
+   }
+  ]
+ },
+ "layers": {
+  "1:16170": {
+   "name": "Rectangle 1551",
+   "type": "RECTANGLE",
+   "parent": null,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "w": 608,
+   "h": 665,
+   "fill": "#929292",
+   "image": true,
+   "crop": [
+    [
+     0.60936,
+     0,
+     0.25094
+    ],
+    [
+     0,
+     1,
+     0
+    ]
+   ],
+   "images": [
+    {
+     "ref": "a74d308a95ab77ded29ff30efb2232aa9790e7d9",
+     "mode": "STRETCH"
+    }
+   ],
+   "paints": [
+    {
+     "type": "IMAGE",
+     "ref": "a74d308a95ab77ded29ff30efb2232aa9790e7d9",
+     "mode": "STRETCH",
+     "crop": [
+      [
+       0.60936,
+       0,
+       0.25094
+      ],
+      [
+       0,
+       1,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "1:16171": {
+   "name": "Hero Tall",
+   "type": "TEXT",
+   "parent": null,
+   "visible": false,
+   "x": 490.19,
+   "y": -3.88,
+   "w": 216.23,
+   "h": 73.87,
+   "fill": "#000000",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#000000"
+    }
+   ],
+   "text": {
+    "chars": "Hero Tall",
+    "family": "Proxima Nova",
+    "weight": 600,
+    "size": 54.34,
+    "lineHeight": 66.19,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "TOP",
+    "resize": "NONE",
+    "trim": false,
+    "case": "TITLE"
+   }
+  },
+  "55:21": {
+   "name": "Group 2991",
+   "type": "GROUP",
+   "parent": null,
+   "visible": true,
+   "x": 608,
+   "y": 199,
+   "w": 592,
+   "h": 266
+  },
+  "1:16172": {
+   "name": "Our Bestselling Sun Protection",
+   "type": "TEXT",
+   "parent": "55:21",
+   "visible": true,
+   "x": 608,
+   "y": 199,
+   "w": 592,
+   "h": 164,
+   "fill": "#222222",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#222222"
+    }
+   ],
+   "text": {
+    "chars": "Our Bestselling Sun Protection",
+    "family": "Tiempos Headline",
+    "weight": 600,
+    "size": 70,
+    "lineHeight": 80,
+    "letterSpacing": 0,
+    "align": "CENTER",
+    "valign": "CENTER",
+    "resize": "NONE",
+    "trim": false
+   }
+  },
+  "1:16174": {
+   "name": "Shop Tahoe Sun Hoodie",
+   "type": "TEXT",
+   "parent": "55:21",
+   "visible": true,
+   "x": 651,
+   "y": 415,
+   "w": 507,
+   "h": 50,
+   "fill": "#0A0A0A",
+   "paints": [
+    {
+     "type": "SOLID",
+     "color": "#0A0A0A"
+    }
+   ],
+   "text": {
+    "chars": "Shop Tahoe Sun Hoodie",
+    "family": "Flama Condensed",
+    "weight": 700,
+    "size": 50,
+    "lineHeight": 50,
+    "letterSpacing": 3,
+    "align": "CENTER",
+    "valign": "CENTER",
+    "resize": "HEIGHT",
+    "trim": false,
+    "case": "UPPER",
+    "decoration": "UNDERLINE"
+   }
+  }
+ },
+ "assets": {
+  "a74d308a95ab77ded29ff30efb2232aa9790e7d9": {
+   "src": "/figma-assets/cdp-campaigns/a74d308a95ab77ded29ff30efb2232aa9790e7d9.jpg",
+   "w": 2183,
+   "h": 1455
+  }
+ }
+}

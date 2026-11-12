@@ -10,7 +10,8 @@ update can change templates, the fill, the server, the page and the plugin's cod
 `SHELL_VERSION` and tells the user to reinstall.
 
 What stays on the designer's computer, never in a repo or an update: tokens (Figma, Wrike) in the app's settings
-folder `.env`; campaigns and the media library in `Documents/CDP_Studio`; the background remover's model. Claude is
+folder `.env`; campaigns and the media library in `Documents/CDP_Studio`; the background remover's model and its Node runtime
+(`runtime/`, macOS only). Claude is
 the user's own Claude Code (`claude` on the path), signed in with their own account. The Figma plugin is imported
 once from its manifest.
 

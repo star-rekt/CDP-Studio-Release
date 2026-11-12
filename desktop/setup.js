@@ -19,7 +19,7 @@ tokens();
 byId('tokens').onclick = () => window.setup.tokens();
 window.addEventListener('focus', tokens);
 
-// 4. The background remover's model: fetched by the studio's server (server/cutoutModel.ts), followed here.
+// 4. The background remover's model and Node runtime: fetched by the studio's server (cutoutModel.ts, nodeRuntime.ts), followed here.
 const mb = n => `${Math.round(n / 1e6)} MB`;
 const model = state => {
   const get = byId('model-get'), said = byId('model-progress');

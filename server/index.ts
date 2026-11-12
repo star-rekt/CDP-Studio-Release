@@ -65,6 +65,7 @@ import * as gallery from './figmaGallery.ts';
 import { modelImage } from './figmaModelImages.ts';
 import * as logos from './figmaLogos.ts';
 import * as cutoutModel from './cutoutModel.ts';
+import * as nodeRuntime from './nodeRuntime.ts';
 import * as cutout from './cutout.ts';
 import { exportCampaign, briefOnly, figmaDocument, pngZip } from './export.ts';
 import { gifFor } from './gif/route.ts';
@@ -283,8 +284,13 @@ const server = createServer(async (req, res) => {
 
     // A picture a GIF is drawn from that is not in the photo library (a keyed cut-out): stored once by content.
     // The background remover's model (cutoutModel.ts): its state, a download started once (setup), the file itself.
-    if (url.pathname === '/api/cutout-model' && req.method === 'GET') return send(200, cutoutModel.status());
-    if (url.pathname === '/api/cutout-model' && req.method === 'POST') return send(200, cutoutModel.download());
+    // In the desktop app the remover also needs its Node runtime (nodeRuntime.ts): both download together, one state.
+    const remover = (m: ReturnType<typeof cutoutModel.status>, r: ReturnType<typeof nodeRuntime.status>) => ({
+      ready: m.ready && r.ready, downloading: m.downloading || r.downloading,
+      received: m.received + r.received, total: m.total + r.total, error: m.error ?? r.error,
+    });
+    if (url.pathname === '/api/cutout-model' && req.method === 'GET') return send(200, remover(cutoutModel.status(), nodeRuntime.status()));
+    if (url.pathname === '/api/cutout-model' && req.method === 'POST') return send(200, remover(cutoutModel.download(), nodeRuntime.download()));
     if (url.pathname === '/api/cutout-model/file' && req.method === 'GET') {
       if (!cutoutModel.status().ready) return send(404, { error: 'the background remover is not downloaded yet' });
       res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'private, max-age=31536000, immutable' });

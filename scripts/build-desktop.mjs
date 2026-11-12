@@ -14,4 +14,15 @@ await build({
   external: ['sharp', 'onnxruntime-node', 'electron'],
   sourcemap: false,
 });
+// The background remover's worker: run by a plain Node process (server/nodeRuntime.ts), beside server.mjs.
+await build({
+  entryPoints: ['server/cutoutWorker.ts'],
+  outfile: 'dist-desktop/cutout-worker.mjs',
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+  external: ['onnxruntime-node'],
+  sourcemap: false,
+});
 await cp('server/rules.md', 'dist-desktop/rules.md');

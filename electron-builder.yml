@@ -4,6 +4,7 @@ asar: true
 # The background remover's runtime (server/cutout.ts): native binaries load from outside the archive.
 asarUnpack:
   - node_modules/onnxruntime-node/**
+  - node_modules/onnxruntime-common/**
   - node_modules/sharp/**
   - node_modules/@img/**
 directories:

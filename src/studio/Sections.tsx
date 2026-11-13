@@ -7,9 +7,9 @@
 import { useMemo, useState } from 'react';
 import { useEdits } from '../edit/store';
 import { cdpGroupOf, cdpSectionOf, isButtonField, isProductRow } from '../render/templates/cdp-campaigns/sections';
-import { fit } from '../sheet/cdpFill';
+import { fit, carryPictures } from '../sheet/cdpFill';
 import type { Content } from '../model/briefContent';
-import type { EmailPart, SheetAsset } from '../sheet/types';
+import type { EmailPart, FileRead, SheetAsset } from '../sheet/types';
 import type { Section } from '../model/sections';
 import { SECTION_NAMES, emailDesigns, hiddenLook, offeredOf, ownParts, sectionName, sectionsOf, type SectionKind } from '../render/emailSections';
 
@@ -36,12 +36,15 @@ function stylesOf(templateId: string) {
       pictures: templateId === 'cdp_campaigns' && !(cdpSectionOf({ design: x.design, section: x.section, key: '' })?.texts ?? []).some(t => (t.size ?? 0) >= 40) }));
 }
 
-export function Sections({ templateId, asset, design, brief, content, setParts, show }: { templateId: string; asset: SheetAsset; design: string;
+export function Sections({ templateId, asset, design, brief, content, setParts, show, media, reads, assign }: { templateId: string; asset: SheetAsset; design: string;
   /** The brief's copy as read at Create: a restyled product row's line when the old row had none of the brief's. */
   content?: Content;
   /** The send's sections in the brief (a Flash email's own). */
   brief?: Section[];
-  setParts: (parts: EmailPart[] | undefined) => void;
+  setParts: (parts: EmailPart[] | undefined, assign?: Record<string, string>) => void;
+  /** The campaign's files, what each was read as, and the brief's picture for each slot: a restyled product row's
+   *  pictures follow it. */
+  media?: string[]; reads?: Record<string, FileRead>; assign?: Record<string, string>;
   /** Bring the email's section into view: its marker on the page, else this height. */
   show: (part: number, top: number) => void }) {
   const STYLES = useMemo(() => stylesOf(templateId), [templateId]);
@@ -123,7 +126,10 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
     const p = own({ design: d, section: Number(n) });
     const next = { ...p, key: keyFor(p, rest) };
     carry(parts[i], next);
-    set(parts.map((x, j) => j === i ? next : x));
+    const pics = templateId === 'cdp_campaigns' && isProductRow(parts[i]) && isProductRow(next)
+      ? carryPictures(asset.id, parts[i], next, assign ?? {}, api.edits.pic, api.library.filter(m => media?.includes(m.id)), reads)
+      : undefined;
+    setParts(parts.map((x, j) => j === i ? next : x), pics);
   };
   const add = (value: string) => {
     const [d, n] = value.split(':'), p = own({ design: d, section: Number(n) });

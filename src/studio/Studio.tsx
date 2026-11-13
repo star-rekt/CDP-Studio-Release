@@ -570,8 +570,8 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
     });
     return () => cancelAnimationFrame(frame);
   }, [a.id, a.variant]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setParts = (parts: EmailPart[] | undefined) => setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(),
-    assets: s.assets.map(x => x.id === a.id ? { ...x, parts } : x) }));
+  const setParts = (parts: EmailPart[] | undefined, assign?: Record<string, string>) => setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(),
+    assets: s.assets.map(x => x.id === a.id ? { ...x, parts } : x), ...(assign ? { assign: { ...s.assign, ...assign } } : {}) }));
   const emailDesigns = /^email-/.test(format) && sendIndex >= 0 ? EMAIL_VARIANTS[sheet.templateId] ?? [] : [];
   const siteDesigns = SITE_VARIANTS[sheet.templateId]?.[format] ?? [];
   const designs = emailDesigns.length ? emailDesigns : siteDesigns;
@@ -680,6 +680,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           </select></>}
         {format === 'email-body' && hasSections(sheet.templateId) && design && <><h3>Sections</h3>
           <Sections templateId={sheet.templateId} asset={a} brief={doc.sends[sendIndex]?.sections} content={sheet.content} design={design} setParts={setParts}
+            media={sheet.media} reads={sheet.reads} assign={sheet.assign}
             show={(part, top) => {
               const el = stage.current?.querySelector(`[data-part="${part}"]`), at = pane.current;
               if (!at) return;

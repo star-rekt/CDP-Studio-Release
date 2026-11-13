@@ -91,6 +91,39 @@ function heroRoles(a: Sheet['assets'][number]) {
 
 /** A desktop and its mobile (an LP, a PLP card) are one piece of content: each one's headline, subhead, paragraph,
  *  button and hero picture, keyed to the other's (both ways). Read from the frames, so any campaign has them. */
+/** A CDP email section's picture slots, biggest first (a GIF's off-frame frames aside). */
+export function pictureSlots(p: EmailPart) {
+  const s = cdpSectionOf(p), d = cdpDesign(p.design);
+  if (!s) return [];
+  return (d?.slots ?? []).filter(sl => sl.kind === 'picture' && sl.box[1] >= s.top - 1 && sl.box[1] < s.top + s.height)
+    .filter(sl => sl.box[0] >= -1 && sl.box[0] < (d?.size[0] ?? 1200))
+    .sort((x, y) => y.box[2] * y.box[3] - x.box[2] * x.box[3]);
+}
+
+/** A product row restyled keeps its product's pictures: the new style's slots, biggest first, take the old row's in
+ *  the order they sat (a picture the designer swapped in counts as its own), then -- where the new style has more slots
+ *  -- the same product's other shots in the campaign (its angles, or files read as the same product), and only then
+ *  repeat; never another product's. Returns the new slots' assignments, by slot id. */
+export function carryPictures(assetId: string, from: EmailPart, to: EmailPart, assign: Record<string, string>,
+  pics: Record<string, { url?: string } | undefined>, files: UserMedia[], reads: Record<string, FileRead> = {}): Record<string, string> {
+  const at = (p: EmailPart) => p.key ? `${assetId}~${p.key}` : assetId;
+  const had: UserMedia[] = [];
+  for (const sl of pictureSlots(from)) {
+    const key = `${at(from)}/${sl.id}`, url = pics[key]?.url;
+    const m = url ? files.find(x => x.file === url) : files.find(x => x.id === assign[key]);
+    if (m && !had.includes(m)) had.push(m);
+  }
+  if (!had.length) return {};
+  const stem = (m: UserMedia) => m.name.replace(/ · angle \d+$/, '').trim().toLowerCase();
+  const prod = (m: UserMedia) => (reads[m.id]?.product ?? '').trim().toLowerCase();
+  const same = (m: UserMedia) => had.some(h => stem(h) === stem(m) || (!!prod(h) && prod(h) === prod(m)));
+  const more = files.filter(m => !had.includes(m) && same(m) && reads[m.id]?.kind !== 'reference' && reads[m.id]?.kind !== 'finished')
+    .sort((x, y) => +x.tags.includes('angle') - +y.tags.includes('angle'));
+  const list = [...had, ...more], out: Record<string, string> = {};
+  pictureSlots(to).forEach((sl, i) => { out[`${at(to)}/${sl.id}`] = list[i % list.length].id; });
+  return out;
+}
+
 export function cdpTwins(sheet: Sheet): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [desk, mob] of [['plp-card-desktop', 'plp-card-mobile'], ['lp-desktop', 'lp-mobile']]) {
@@ -279,11 +312,7 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
         if (['hero', 'products', 'cta', 'section', 'copy'].includes(s.kind) && brand && BRANDS.test(t.chars) && !new RegExp(`\\b${brand}\\b`, 'i').test(t.chars))
           texts[key] = t.chars.replace(BRANDS, brand);
       }
-      // Its pictures: the slots inside this section, biggest first.
-      const d = cdpDesign(p.design);
-      const slots = (d?.slots ?? []).filter(sl => sl.kind === 'picture' && sl.box[1] >= s.top - 1 && sl.box[1] < s.top + s.height)
-        .filter(sl => sl.box[0] >= -1 && sl.box[0] < (d?.size[0] ?? 1200))      // a GIF's off-frame frames aside
-        .sort((x, y) => y.box[2] * y.box[3] - x.box[2] * x.box[3]);
+      const slots = pictureSlots(p);
       if (!slots.length) continue;
       if (isProductGrid(p)) {
         // A grid: the featured SKUs' own shots (the catalogue's, by style code), else the brief's products', across its

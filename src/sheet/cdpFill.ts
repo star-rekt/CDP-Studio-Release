@@ -91,6 +91,65 @@ function heroRoles(a: Sheet['assets'][number]) {
 
 /** A desktop and its mobile (an LP, a PLP card) are one piece of content: each one's headline, subhead, paragraph,
  *  button and hero picture, keyed to the other's (both ways). Read from the frames, so any campaign has them. */
+/** A product's own files among the campaign's: its SKU's style code in the file's name or tags, else its name in what
+ *  the reader saw -- product shots first, then photos of it. */
+export function productFiles(p: Content['products'][number], files: UserMedia[], reads: Record<string, FileRead>, notes: string[] = []): UserMedia[] {
+  const kind = (m: UserMedia) => reads[m.id]?.kind ?? (m.kind === 'photo' ? 'lifestyle' : m.kind === 'brand' ? 'logo' : m.kind);
+  const lifestyle = files.filter(m => kind(m) === 'lifestyle' && !m.tags.includes('preview'));
+  const shots = files.filter(m => kind(m) === 'product');
+  const style = (p.sku ?? '').toUpperCase().split('-')[0];
+  const norm = (x = '') => x.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const score = (m: UserMedia) => {
+    const hay = `${m.name} ${m.tags.join(' ')}`.toUpperCase();
+    if (style.length >= 5 && hay.includes(style)) return 3;
+    // What the reader saw it as: the product's very name, else how many of its words and numbers.
+    const named = reads[m.id]?.product ?? '';
+    if (named && norm(named) === norm(p.name)) return 2;
+    return overlap(p.name, named) + overlap(p.name, reads[m.id]?.about ?? '') * 0.25;
+  };
+  // Every word and number of the product's name must be there (Soul 92 W is not Soul 102).
+  // An angle that matches brings its main shot with it (a catalogue SKU's main view is named for the full model).
+  const mainOf = (m: UserMedia) => m.tags.includes('angle') ? shots.find(x => !x.tags.includes('angle') && x.name === m.name.replace(/ · angle \d+$/, '')) : undefined;
+  const all = [...shots, ...lifestyle].map(m => ({ m, s: score(m) }));
+  for (const x of [...all]) { const main = mainOf(x.m); const at = main && all.find(y => y.m === main); if (at && at.s < x.s) at.s = x.s; }
+  let scored = all.filter(x => x.s >= 1);
+  // None with every word: the best partial match (half its words at least), said.
+  if (!scored.length) { scored = all.filter(x => x.s >= 0.5); if (scored.length) notes.push(`${p.name}: no file named exactly for it; its closest pictures are used (check them)`); }
+  // Product shots before photos (a product section is drawn for its product); the brief's own files before the
+  // catalogue's; the best match, then the main shot before its angles.
+  return scored.sort((a, b) => +(kind(a.m) !== 'product') - +(kind(b.m) !== 'product') || +a.m.tags.includes('angle') - +b.m.tags.includes('angle') || b.s - a.s
+    || +a.m.tags.includes('from:catalogue') - +b.m.tags.includes('from:catalogue')
+    || +a.m.tags.includes('angle') - +b.m.tags.includes('angle')).map(x => x.m);
+}
+
+/** The brief product a product row is for: the one the fill recorded on it, else -- a campaign filled before rows
+ *  recorded it -- the products whose name its title begins with (titles are fitted short: "PEARL iZUMi Attack" fits
+ *  three), narrowed by the row's pictures, then by its lines; one left, or none. */
+export function rowProduct(assetId: string, p: EmailPart, products: Content['products'], assign: Record<string, string>,
+  pics: Record<string, { url?: string } | undefined>, texts: Record<string, string>, files: UserMedia[],
+  reads: Record<string, FileRead> = {}): Content['products'][number] | undefined {
+  const keyOf = (x: Content['products'][number]) => x.sku || x.name;
+  if (p.product) { const x = products.find(y => keyOf(y) === p.product); if (x) return x; }
+  const at = p.key ? `${assetId}~${p.key}` : assetId;
+  const norm = (x = '') => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const s = cdpSectionOf(p);
+  const big = s?.texts?.filter(t => t.role !== 'cta' && !isButtonField(t.field)).sort((x, y) => (y.size ?? 0) - (x.size ?? 0))[0];
+  const title = norm(big ? texts[`${at}/${big.field}`] ?? '' : '');
+  if (!title) return undefined;
+  let cands = products.filter(x => norm(x.name).startsWith(title));
+  const narrow = (keep: (x: Content['products'][number]) => boolean) => { const n = cands.filter(keep); if (n.length) cands = n; };
+  if (cands.length > 1) {
+    const shown = pictureSlots(p).map(sl => { const k = `${at}/${sl.id}`, url = pics[k]?.url;
+      return url ? files.find(m => m.file === url) : files.find(m => m.id === assign[k]); }).filter((m): m is UserMedia => !!m);
+    narrow(x => { const own = productFiles(x, files, reads); return shown.some(m => own.includes(m)); });
+  }
+  if (cands.length > 1) {
+    const lines = Object.entries(texts).filter(([k]) => k.startsWith(`${at}/`)).map(([, v]) => norm(v));
+    narrow(x => [x.line, x.body, x.cta].some(l => l && lines.includes(norm(l))));
+  }
+  return cands.length === 1 ? cands[0] : undefined;
+}
+
 /** A CDP email section's picture slots, biggest first (a GIF's off-frame frames aside). */
 export function pictureSlots(p: EmailPart) {
   const s = cdpSectionOf(p), d = cdpDesign(p.design);
@@ -105,13 +164,23 @@ export function pictureSlots(p: EmailPart) {
  *  -- the same product's other shots in the campaign (its angles, or files read as the same product), and only then
  *  repeat; never another product's. Returns the new slots' assignments, by slot id. */
 export function carryPictures(assetId: string, from: EmailPart, to: EmailPart, assign: Record<string, string>,
-  pics: Record<string, { url?: string } | undefined>, files: UserMedia[], reads: Record<string, FileRead> = {}): Record<string, string> {
+  pics: Record<string, { url?: string } | undefined>, files: UserMedia[], reads: Record<string, FileRead> = {},
+  product?: Content['products'][number]): Record<string, string> {
   const at = (p: EmailPart) => p.key ? `${assetId}~${p.key}` : assetId;
+  // The row's product known (its title is a brief product): its own files, the fill's way -- what the row shows now is
+  // only kept where it's one of them or the designer put it there (a row restyled before this kept pictures dealt from
+  // the whole campaign: those don't travel).
+  const own = product ? productFiles(product, files, reads) : [];
   const had: UserMedia[] = [];
   for (const sl of pictureSlots(from)) {
     const key = `${at(from)}/${sl.id}`, url = pics[key]?.url;
     const m = url ? files.find(x => x.file === url) : files.find(x => x.id === assign[key]);
-    if (m && !had.includes(m)) had.push(m);
+    if (m && !had.includes(m) && (url || !product || own.includes(m))) had.push(m);
+  }
+  if (own.length) {
+    const list = [...had, ...own.filter(m => !had.includes(m))], out: Record<string, string> = {};
+    pictureSlots(to).forEach((sl, i) => { out[`${at(to)}/${sl.id}`] = list[i % list.length].id; });
+    return out;
   }
   if (!had.length) return {};
   const stem = (m: UserMedia) => m.name.replace(/ · angle \d+$/, '').trim().toLowerCase();
@@ -192,32 +261,7 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
     if (kind(m) === 'lifestyle') usedLife.add(m.id);
     return m;
   };
-  // A product's own files: its SKU's style code in the file's name or tags, else its name in what the reader saw.
-  const filesFor = (p: Content['products'][number]) => {
-    const style = (p.sku ?? '').toUpperCase().split('-')[0];
-    const norm = (x = '') => x.toLowerCase().replace(/[^a-z0-9]+/g, '');
-    const score = (m: UserMedia) => {
-      const hay = `${m.name} ${m.tags.join(' ')}`.toUpperCase();
-      if (style.length >= 5 && hay.includes(style)) return 3;
-      // What the reader saw it as: the product's very name, else how many of its words and numbers.
-      const named = reads[m.id]?.product ?? '';
-      if (named && norm(named) === norm(p.name)) return 2;
-      return overlap(p.name, named) + overlap(p.name, reads[m.id]?.about ?? '') * 0.25;
-    };
-    // Every word and number of the product's name must be there (Soul 92 W is not Soul 102).
-    // An angle that matches brings its main shot with it (a catalogue SKU's main view is named for the full model).
-    const mainOf = (m: UserMedia) => m.tags.includes('angle') ? shots.find(x => !x.tags.includes('angle') && x.name === m.name.replace(/ · angle \d+$/, '')) : undefined;
-    const all = [...shots, ...lifestyle].map(m => ({ m, s: score(m) }));
-    for (const x of [...all]) { const main = mainOf(x.m); const at = main && all.find(y => y.m === main); if (at && at.s < x.s) at.s = x.s; }
-    let scored = all.filter(x => x.s >= 1);
-    // None with every word: the best partial match (half its words at least), said.
-    if (!scored.length) { scored = all.filter(x => x.s >= 0.5); if (scored.length) notes.push(`${p.name}: no file named exactly for it; its closest pictures are used (check them)`); }
-    // Product shots before photos (a product section is drawn for its product); the brief's own files before the
-    // catalogue's; the best match, then the main shot before its angles.
-    return scored.sort((a, b) => +(kind(a.m) !== 'product') - +(kind(b.m) !== 'product') || +a.m.tags.includes('angle') - +b.m.tags.includes('angle') || b.s - a.s
-      || +a.m.tags.includes('from:catalogue') - +b.m.tags.includes('from:catalogue')
-      || +a.m.tags.includes('angle') - +b.m.tags.includes('angle')).map(x => x.m);
-  };
+  const filesFor = (p: Content['products'][number]) => productFiles(p, files, reads, notes);
 
   const texts: Record<string, string> = { ...sheet.edits.text };
   const heroSlot = new Map<string, string>();
@@ -288,6 +332,7 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
       const s = cdpSectionOf(p); if (!s || p.off) continue;
       const id = p.key ? `${a.id}~${p.key}` : a.id;
       const isProduct = isProductRow(p), prod = isProduct ? content.products[++product] : undefined;
+      if (prod) p.product = prod.sku || prod.name;
       // A copy line (the email's own paragraph) takes the brief's intro; with none, the section goes rather than keep
       // another campaign's words (the Sections panel turns it back on).
       if (s.kind === 'copy') {

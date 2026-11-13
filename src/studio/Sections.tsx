@@ -7,7 +7,7 @@
 import { useMemo, useState } from 'react';
 import { useEdits } from '../edit/store';
 import { cdpGroupOf, cdpSectionOf, isButtonField, isProductRow } from '../render/templates/cdp-campaigns/sections';
-import { fit, carryPictures } from '../sheet/cdpFill';
+import { fit, carryPictures, rowProduct } from '../sheet/cdpFill';
 import type { Content } from '../model/briefContent';
 import type { EmailPart, FileRead, SheetAsset } from '../sheet/types';
 import type { Section } from '../model/sections';
@@ -91,7 +91,7 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
   // A CDP section restyled keeps its copy: each style names its words for its own layers, so what was written into the
   // old one (the brief's, or typed) goes to the new one by what it is -- its lines largest first, title to title, line
   // to line, button to button. The old style's own template words never travel.
-  const carry = (from: EmailPart, to: EmailPart) => {
+  const carry = (from: EmailPart, to: EmailPart, prod: NonNullable<typeof content>['products'][number] | undefined) => {
     if (templateId !== 'cdp_campaigns') return;
     const a = cdpSectionOf(from)?.texts, b = cdpSectionOf(to)?.texts;
     if (!a?.length || !b?.length) return;
@@ -105,30 +105,28 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
       wrote.add(target.chars);
       for (const t of b) if (t.chars === target.chars && button(t) === buttons) api.setText(`${at(to)}/${t.field}`, v);
     };
-    let title: string | undefined;
     for (const buttons of [false, true]) {
       const olds = groups(a, buttons), news = groups(b, buttons);
       olds.forEach((g, n) => {
         const v = a.filter(t => t.chars === g.chars).map(t => api.edits.text[`${at(from)}/${t.field}`]).find(x => x !== undefined);
-        if (!buttons && n === 0) title = v;
         if (v !== undefined && news[n]) put(news[n], buttons, v);
       });
     }
     // A product row whose product the brief describes: its lines still the new style's own take the brief's line, then
     // its body (cut to a sentence that fits, as the fill does).
-    const prod = title && isProductRow(to) ? content?.products.find(p => p.name.trim().toLowerCase() === title!.trim().toLowerCase()) : undefined;
-    if (!prod) return;
+    if (!prod || !isProductRow(to)) return;
     const lines = [prod.line, prod.body].filter((x): x is string => !!x);
     groups(b, false).slice(1).filter(g => !wrote.has(g.chars)).forEach((g, n) => { if (lines[n]) put(g, false, fit(lines[n], g.chars, [])); });
   };
   const restyle = (i: number, value: string) => {
     const [d, n] = value.split(':'), rest = parts.filter((_, j) => j !== i);
     const p = own({ design: d, section: Number(n) });
-    const next = { ...p, key: keyFor(p, rest) };
-    carry(parts[i], next);
-    const pics = templateId === 'cdp_campaigns' && isProductRow(parts[i]) && isProductRow(next)
-      ? carryPictures(asset.id, parts[i], next, assign ?? {}, api.edits.pic, api.library.filter(m => media?.includes(m.id)), reads)
-      : undefined;
+    const files = api.library.filter(m => media?.includes(m.id));
+    const rows = templateId === 'cdp_campaigns' && isProductRow(parts[i]) && isProductRow({ ...p, key: '' });
+    const prod = rows ? rowProduct(asset.id, parts[i], content?.products ?? [], assign ?? {}, api.edits.pic, api.edits.text, files, reads) : undefined;
+    const next: EmailPart = { ...p, key: keyFor(p, rest), ...(prod ? { product: prod.sku || prod.name } : {}) };
+    carry(parts[i], next, prod);
+    const pics = rows ? carryPictures(asset.id, parts[i], next, assign ?? {}, api.edits.pic, files, reads, prod) : undefined;
     setParts(parts.map((x, j) => j === i ? next : x), pics);
   };
   const add = (value: string) => {

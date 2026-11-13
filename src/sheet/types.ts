@@ -77,7 +77,9 @@ export type SheetAsset = {
  *  or a second copy), so its edits are its own. Off: hidden, kept with its edits. */
 export type EmailPart = { design: string; section: number; key: string; off?: true;
   /** Its title bar's words from the brief (a section's header), over the board's. */
-  heading?: string };
+  heading?: string;
+  /** The brief product a product row is for (its SKU, else its name): set by the fill, kept when it's restyled. */
+  product?: string };
 
 export type Sheet = {
   v: 10;

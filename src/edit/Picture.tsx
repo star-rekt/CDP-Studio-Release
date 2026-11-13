@@ -122,8 +122,8 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   // A whole product's room: the slot's height clear of the words over it (a card's name and copy above, its button
   // below) -- measured on the page once they're laid out, words overlapping the slot by a quarter of their width or more.
   // The slot's own ground behind a whole product: the board's picture down its left edge (where a card's grey shows and
-  // its own product doesn't), top to bottom -- swapping the product keeps the card it sat on. The same behind any picture
-  // zoomed below its frame (the negative zoom): the frame shows the board's ground, not white.
+  // its own product doesn't), when that edge is one flat colour -- swapping the product keeps the card it sat on. The same
+  // behind any picture zoomed below its frame (the negative zoom). A photo's edge gives no ground.
   const [ground, setGround] = useState<string | null>(null);
   // Really smaller than its frame: below the plain cover fit (a design that starts zoomed in still covers at a zoom
   // under 0 until it passes the fit).
@@ -137,9 +137,13 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
         const c = document.createElement('canvas'); c.width = 4; c.height = 24;
         const g = c.getContext('2d', { willReadFrequently: true })!;
         g.drawImage(img, 0, 0, Math.max(1, img.naturalWidth * 0.03), img.naturalHeight, 0, 0, 4, 24);
-        const d = g.getImageData(0, 0, 4, 24).data, stops: string[] = [];
-        for (let y = 0; y < 24; y += 4) { const i = (y * 4 + 1) * 4; if (d[i + 3] > 200) stops.push(`rgb(${d[i]}, ${d[i + 1]}, ${d[i + 2]}) ${Math.round(y / 23 * 100)}%`); }
-        if (live) setGround(stops.length >= 2 ? `linear-gradient(${stops.join(', ')})` : null);
+        const d = g.getImageData(0, 0, 4, 24).data, seen: number[][] = [];
+        for (let y = 0; y < 24; y += 4) { const i = (y * 4 + 1) * 4; if (d[i + 3] > 200) seen.push([d[i], d[i + 1], d[i + 2]]); }
+        // Only a card's flat ground counts: an edge that varies (a photo's shade, a dark scene) would paint a gradient
+        // behind the picture, so there the section's own colour shows instead.
+        const flat = seen.length >= 2 && [0, 1, 2].every(c => Math.max(...seen.map(v => v[c])) - Math.min(...seen.map(v => v[c])) <= 12);
+        const mean = (c: number) => Math.round(seen.reduce((t, v) => t + v[c], 0) / seen.length);
+        if (live) setGround(flat ? `rgb(${mean(0)}, ${mean(1)}, ${mean(2)})` : null);
       } catch { if (live) setGround(null); }
     };
     img.src = initialSrc;

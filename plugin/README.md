@@ -18,6 +18,13 @@ manifest**, and choose that `manifest.json`. App updates bring the plugin's new 
 again. Figma needs the org's licensed fonts installed: Flama, Flama Condensed, Aktiv Grotesk, Tiempos Headline,
 Bright Topic. A missing face stops the build rather than being swapped for another.
 
+## Publishing to the organisation
+Figma gives the plugin an id when it's published. Put it in the studio's `.env` as `FIGMA_PLUGIN_ID=<number>`;
+`npm run build` here writes it into `manifest.json`, which is committed, so the release carries it. Then publish
+from Figma Desktop (**Plugins → Development → CDP Studio Importer → Publish**, to the organisation). Published,
+designers run it from **Plugins** in any file -- no manifest import. A new version is published again from Figma;
+app updates don't reach a published plugin.
+
 ## Development
 ```sh
 npm ci

@@ -296,6 +296,10 @@ If that's meant to be it, tell Claude these exact names.
       const top = p.nodes.filter((n) => !n.removed && !inside(n));
       const parent = (_a = top[0]) == null ? void 0 : _a.parent;
       if (!parent || !("children" in parent) || top.some((n) => n.parent !== parent)) continue;
+      if (top.some((n) => {
+        for (let up = n.parent; up; up = up.parent) if (up.type === "COMPONENT") return true;
+        return false;
+      })) continue;
       const holder = parent;
       const index = Math.min(...top.map((n) => holder.children.indexOf(n)));
       const comp = figma.createComponentFromNode(top.length === 1 ? top[0] : figma.group(top, holder, index));
@@ -383,6 +387,7 @@ If that's meant to be it, tell Claude these exact names.
       if (!bytes) throw Error(`The zip is missing a video: ${name}. Download the Figma zip again.`);
       images[name] = (await figma.createVideoAsync(bytes)).hash;
     }
+    const from = figma.currentPage;
     const page = figma.createPage();
     const base = `${doc.project.name} \xB7 #${doc.project.revision}`;
     const taken = new Set(figma.root.children.map((p) => p.name));
@@ -463,8 +468,12 @@ If that's meant to be it, tell Claude these exact names.
         page.appendChild(frame);
       }
     } catch (e) {
-      for (const f of made) f.remove();
-      page.remove();
+      try {
+        await figma.setCurrentPageAsync(from);
+        for (const f of made) if (!f.removed) f.remove();
+        page.remove();
+      } catch (e2) {
+      }
       throw e;
     }
     figma.currentPage.selection = made;

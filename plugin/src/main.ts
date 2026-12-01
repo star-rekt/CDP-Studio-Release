@@ -359,6 +359,9 @@ function componentize(nodes: SceneNode[], layers: Layer[]) {
     const top = p.nodes.filter(n => !n.removed && !inside(n));
     const parent = top[0]?.parent;
     if (!parent || !('children' in parent) || top.some(n => n.parent !== parent)) continue;
+    // Figma keeps no component inside another: a logo drawn inside a button (a PLP card's logo + text + CTA) stays
+    // part of the button's component.
+    if (top.some(n => { for (let up = n.parent; up; up = up.parent) if (up.type === 'COMPONENT') return true; return false; })) continue;
     const holder = parent as BaseNode & ChildrenMixin;
     const index = Math.min(...top.map(n => holder.children.indexOf(n)));
     const comp = figma.createComponentFromNode(top.length === 1 ? top[0] : figma.group(top, holder, index));
@@ -461,6 +464,7 @@ async function build(doc: Doc, clips: Record<string, Uint8Array> = {}): Promise<
     images[name] = (await figma.createVideoAsync(bytes)).hash;
   }
 
+  const from = figma.currentPage;
   const page = figma.createPage();
   // A new page each import; the same version imported again is numbered, never a second page of the same name.
   const base = `${doc.project.name} · #${doc.project.revision}`;
@@ -549,9 +553,13 @@ async function build(doc: Doc, clips: Record<string, Uint8Array> = {}): Promise<
       page.appendChild(frame);
     }
   } catch (e) {
-    // All or nothing. A half-built page is worse than none: it looks finished.
-    for (const f of made) f.remove();
-    page.remove();
+    // All or nothing. A half-built page is worse than none: it looks finished. The open page can't be removed, so
+    // the one the import started on is opened first -- and the build's own error is the one reported.
+    try {
+      await figma.setCurrentPageAsync(from);
+      for (const f of made) if (!f.removed) f.remove();
+      page.remove();
+    } catch { /* left for the designer to delete */ }
     throw e;
   }
 

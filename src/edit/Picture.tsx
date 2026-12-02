@@ -63,7 +63,9 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   const [missing, setMissing] = useState(false);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const z = (p.zone && byId.get(p.zone)) || zone;
-  const primary = /\/photo$/.test(id) && !/\/(product|collage)\//.test(id);
+  // A photo slot, numbered or not: a grid's tiles are photo, photo-2, photo-3... (only the first was fed, the rest kept
+  // the board's own pictures).
+  const primary = /\/photo(-\d+)?$/.test(id) && !/\/(product|collage)\//.test(id);
   // The brief's own files (edit/feed.ts): its product, cut out, in a cut-out slot; its photo in a photo slot.
   const feed = useContext(FeedCtx);
   // A strip (a board's decorative line, 1232 x 55) is no place for a photo or a product: it keeps its own picture.
@@ -294,6 +296,9 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
     ...(w0 !== undefined ? { width: Math.max(20, w0 * bsc + bsz.dx) } : {}),
     ...(h0 !== undefined ? { height: Math.max(20, h0 * bsc + bsz.dy) } : {}),
     transform: [`translate(${bmv.dx}px, ${bmv.dy}px)`, style?.transform].filter(Boolean).join(' ') } : null;
+  // A board that fades its own placeholder pictures (the MDF grids' tiles, at 30%): the fade is for its placeholder
+  // only -- the brief's product, a swap or an upload in its place shows at full strength.
+  const unfaded = src !== initialSrc && typeof style?.opacity === 'number' && style.opacity < 1 ? { opacity: 1 } : null;
   // A corner dragged: the box's width and height apart (Shift: in proportion), the opposite corner kept.
   const handle = (corner: 'nw' | 'ne' | 'sw' | 'se') => (e: React.MouseEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -318,7 +323,7 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   // (a Video with no clip yet shows the photo until one is added).
   if (gif?.images.length) return <div ref={box} data-id={id} data-slot={slot ? '' : undefined} data-gif=""
     className={'pic' + (on ? ' on' : '') + (api.selected === id ? ' picked' : '')}
-    style={{ pointerEvents: 'auto', ...style, ...boxed }} onMouseDown={e => { if (!on) return; if (e.altKey) moveBox(e); else api.select(id); }}
+    style={{ pointerEvents: 'auto', ...style, ...boxed, ...unfaded }} onMouseDown={e => { if (!on) return; if (e.altKey) moveBox(e); else api.select(id); }}
     title={on ? 'GIF · click to edit · Alt-drag to move it' : undefined}>
     <GifStack slot={id} gif={gif} editing={on && api.selected === id} onChange={g => api.setGif(id, g)} />
     {handles}
@@ -328,7 +333,7 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
     <div ref={box} data-id={id} data-slot={slot ? '' : undefined}
          className={'pic' + (on ? ' on' : '') + (api.selected === id ? ' picked' : '')
            + (p.hidden ? ' removed' : '')}
-         style={{ pointerEvents: 'auto', ...style, ...boxed, background: p.hidden ? 'transparent'
+         style={{ pointerEvents: 'auto', ...style, ...boxed, ...unfaded, background: p.hidden ? 'transparent'
            : ground ?? (initialSrc && !missing ? 'transparent' : standIn(z)) }}
          onMouseDown={drag} onWheel={wheel}
          title={on ? p.hidden ? 'Image removed · click to restore from the editor'

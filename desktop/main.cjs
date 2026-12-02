@@ -85,6 +85,20 @@ async function applyContentUpdate() {
   const dir = contentRoot();
   const bin = await gitBinary();
   let before, after;
+  // Content copied from the bundled seed has no .git when the mirror couldn't be cloned at install (it was private):
+  // it's made a clone of the mirror here, so Check for Updates fetches into it instead of failing.
+  const healed = !(await exists(join(dir, '.git')));
+  if (healed) {
+    if (bin) {
+      await runGit(bin, ['-C', dir, 'init', '-q']);
+      await runGit(bin, ['-C', dir, 'remote', 'add', 'origin', MIRROR_URL]);
+    } else {
+      await git.init({ fs, dir, defaultBranch: CONTENT_BRANCH });
+      await git.addRemote({ fs, dir, remote: 'origin', url: MIRROR_URL });
+      await git.fetch({ fs, http, dir, remote: 'origin', ref: CONTENT_BRANCH, singleBranch: true, depth: 1 });
+      await git.checkout({ fs, dir, ref: CONTENT_BRANCH, remote: 'origin', force: true });
+    }
+  }
   if (bin) {
     before = await runGit(bin, ['-C', dir, 'rev-parse', 'HEAD']).catch(() => null);
     await runGit(bin, ['-C', dir, 'fetch', '--depth', '1', 'origin', CONTENT_BRANCH]);
@@ -95,7 +109,7 @@ async function applyContentUpdate() {
     await git.fastForward({ fs, http, dir, ref: CONTENT_BRANCH, remote: 'origin', singleBranch: true });
     after = await git.resolveRef({ fs, dir, ref: 'HEAD' });
   }
-  if (before === after) return { updated: false };
+  if (before === after && !healed) return { updated: false };
   const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
   const required = pkg.minShellVersion ?? 1;
   return { updated: true, incompatible: required > SHELL_VERSION };

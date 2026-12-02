@@ -116,7 +116,9 @@ export function CdpSocial({ asset, design }: { asset: SheetAsset; design?: strin
   const logo = (b: Box) => <Logo id={`${id}/brand/0`} src={item?.kind === 'brand' ? item.file : BC_LOGO}
     fill={light ? INK : WHITE} alt={brand || 'Backcountry'} b={b} />;
   const text = (key: 'headline' | 'line', value: string, b: Box, style: CSSProperties) => value
-    ? <Editable id={`${id}/${key}`} style={{ ...at(b), display: 'flex', flexDirection: 'column', justifyContent: 'center', ...style }}>{value}</Editable>
+    ? <Editable id={`${id}/${key}`} style={{ ...at(b), display: 'flex', flexDirection: 'column', justifyContent: 'center',
+      // A list the brief scripts ("1 Base… / 2 Mid… / 3 Shell…"), a line each.
+      whiteSpace: 'pre-line', ...style }}>{value}</Editable>
     : null;
   // The CTA: a link sticker on a story, a button on paid -- one block, moved as one.
   const button = (b: Box) => <CdpMove id={`${id}/cta/button`}>

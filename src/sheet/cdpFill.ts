@@ -127,27 +127,68 @@ export function productFiles(p: Content['products'][number], files: UserMedia[],
  *  three), narrowed by the row's pictures, then by its lines; one left, or none. */
 export function rowProduct(assetId: string, p: EmailPart, products: Content['products'], assign: Record<string, string>,
   pics: Record<string, { url?: string } | undefined>, texts: Record<string, string>, files: UserMedia[],
-  reads: Record<string, FileRead> = {}): Content['products'][number] | undefined {
+  reads: Record<string, FileRead> = {}, taken: string[] = []): Content['products'][number] | undefined {
   const keyOf = (x: Content['products'][number]) => x.sku || x.name;
-  if (p.product) { const x = products.find(y => keyOf(y) === p.product); if (x) return x; }
   const at = p.key ? `${assetId}~${p.key}` : assetId;
   const norm = (x = '') => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const s = cdpSectionOf(p);
   const big = s?.texts?.filter(t => t.role !== 'cta' && !isButtonField(t.field)).sort((x, y) => (y.size ?? 0) - (x.size ?? 0))[0];
-  const title = norm(big ? texts[`${at}/${big.field}`] ?? '' : '');
+  // A field's words as typed: saved under the field's name, or under its start (a long name is kept cut short).
+  const textOf = (field: string) => texts[`${at}/${field}`] ?? Object.entries(texts)
+    .find(([k]) => k.startsWith(`${at}/`) && k.length > at.length + 12 && field.startsWith(k.slice(at.length + 1)))?.[1];
+  const said = (s?.texts ?? []).map(t => textOf(t.field)).filter((v): v is string => !!v).map(v => norm(v));
+  const says = (x: Content['products'][number]) => [x.line, x.body].some(l => l && said.includes(norm(l)));
+  if (p.product) {
+    const x = products.find(y => keyOf(y) === p.product);
+    // The product it was recorded with, unless its lines are plainly another's (a restyle before this matched by
+    // pictures dealt from the whole campaign and recorded the wrong one).
+    const other = x && !says(x) ? products.find(y => y !== x && says(y)) : undefined;
+    if (other || x) return other ?? x;
+  }
+  const title = norm(big ? textOf(big.field) ?? '' : '');
   if (!title) return undefined;
   let cands = products.filter(x => norm(x.name).startsWith(title));
   const narrow = (keep: (x: Content['products'][number]) => boolean) => { const n = cands.filter(keep); if (n.length) cands = n; };
+  // The row's lines first (the brief's words: "For Cold Hands" is the glove's), then the pictures it shows (a row restyled
+  // before may show another product's).
+  if (cands.length > 1) {
+    // Its own fields only: a row of the email's own design shares its prefix with every other section of it.
+    narrow(says);
+  }
   if (cands.length > 1) {
     const shown = pictureSlots(p).map(sl => { const k = `${at}/${sl.id}`, url = pics[k]?.url;
       return url ? files.find(m => m.file === url) : files.find(m => m.id === assign[k]); }).filter((m): m is UserMedia => !!m);
     narrow(x => { const own = productFiles(x, files, reads); return shown.some(m => own.includes(m)); });
   }
-  if (cands.length > 1) {
-    const lines = Object.entries(texts).filter(([k]) => k.startsWith(`${at}/`)).map(([, v]) => norm(v));
-    narrow(x => [x.line, x.body, x.cta].some(l => l && lines.includes(norm(l))));
-  }
-  return cands.length === 1 ? cands[0] : undefined;
+  // Still more than one ("PEARL iZUMi Attack": a men's and a women's jersey, a jacket): the one no other row shows,
+  // else the first -- one product of the title's, never pictures dealt from all of them.
+  if (cands.length > 1) narrow(x => !taken.includes(keyOf(x)));
+  return cands[0];
+}
+
+/** A section restyled that isn't a product row (a header, a section): its main picture -- the new style's biggest slot
+ *  -- keeps the one the old style showed (the designer's swap, else the brief's), else takes a lifestyle photo of the
+ *  brief's; never a product shot, which a header style drawn with a cut-out would otherwise be dealt. The style's other
+ *  slots are fed as drawn. */
+export function carryMain(assetId: string, from: EmailPart, to: EmailPart, assign: Record<string, string>,
+  pics: Record<string, { url?: string } | undefined>, files: UserMedia[], reads: Record<string, FileRead> = {}): Record<string, string> {
+  const at = (p: EmailPart) => p.key ? `${assetId}~${p.key}` : assetId;
+  const [main] = pictureSlots(to);
+  if (!main) return {};
+  const life = (m: UserMedia) => (reads[m.id]?.kind ?? (m.kind === 'photo' ? 'lifestyle' : m.kind)) === 'lifestyle' && !m.tags.includes('preview');
+  const [old] = pictureSlots(from);
+  const key = old && `${at(from)}/${old.id}`, url = key && pics[key]?.url;
+  const was = key ? url ? files.find(m => m.file === url) : files.find(m => m.id === assign[key]) : undefined;
+  const pick = was && (url || life(was)) ? was : files.find(life);
+  if (!pick) return {};
+  const out: Record<string, string> = { [`${at(to)}/${main.id}`]: pick.id };
+  // Its other photo slots, and any slot as wide as the email (design 5's header draws a full-width cut-out over its
+  // photo): the brief's other lifestyle photos. A smaller product card in the header keeps the board's way.
+  const width = cdpDesign(to.design)?.size[0] ?? 1200;
+  const more = files.filter(m => life(m) && m !== pick);
+  pictureSlots(to).slice(1).filter(sl => sl.wants === 'lifestyle' || sl.box[2] >= width * 0.8)
+    .forEach((sl, n) => { const m = more[n % Math.max(1, more.length)] ?? pick; out[`${at(to)}/${sl.id}`] = m.id; });
+  return out;
 }
 
 /** A CDP email section's picture slots, biggest first (a GIF's off-frame frames aside). */
@@ -294,13 +335,24 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
   };
   const assign: Record<string, string> = { ...(sheet.assign ?? {}) };
   if (only) for (const k of Object.keys(assign)) if (k.startsWith(`${only.asset}/`) || k.startsWith(`${only.asset}~`)) delete assign[k];
+  // The story's frames, in order, each with the lines the brief scripts for it ("Frame 1: …").
+  const slides = readCdpBrief(sheet.brief.text).slides;
+  const stories = sheet.assets.filter(a => a.format === 'paid-social-story').map(a => a.id);
   const assets = sheet.assets.map(a => {
     if (only && a.id !== only.asset) return a;
     // Every format's own copy: the brief's headline, line and call to action where it has them.
-    const copy = { ...a.copy, ...(content.headline ? { title: content.headline } : {}),
+    let copy = { ...a.copy, ...(content.headline ? { title: content.headline } : {}),
       ...(content.subheadline || content.intro ? { body: content.subheadline ?? content.intro } : {}),
       // (The brief's button line too long for a button: Shop Now -- not left as the brief reader had it.)
       ...(cta ? { cta } : a.copy.cta && a.copy.cta.length > 18 ? { cta: 'Shop Now' } : {}) };
+    // A story frame the brief scripts: its own lines, never the email's. No line of its own (a list): the campaign's
+    // headline above it; no second line: none.
+    const slide = a.format === 'paid-social-story' ? slides[stories.indexOf(a.id)] : undefined;
+    if (slide) {
+      const { body: _, ...rest } = copy;
+      copy = { ...rest, title: slide.headline || content.headline || a.copy.title, ...(slide.body ? { body: slide.body } : {}),
+        ...(slide.cta && slide.cta.length <= 18 ? { cta: slide.cta } : {}) };
+    }
     // A lab-made PLP card or LP: its own text slots by what they are.
     if (/^(plp-card|lp)-/.test(a.format)) frameTexts(a);
     if (a.format !== 'email-body') return { ...a, copy };

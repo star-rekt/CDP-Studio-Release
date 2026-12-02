@@ -7,7 +7,7 @@
 import { useMemo, useState } from 'react';
 import { useEdits } from '../edit/store';
 import { cdpGroupOf, cdpSectionOf, isButtonField, isProductRow } from '../render/templates/cdp-campaigns/sections';
-import { fit, carryPictures, rowProduct } from '../sheet/cdpFill';
+import { fit, carryMain, carryPictures, pictureSlots, productFiles, rowProduct } from '../sheet/cdpFill';
 import type { Content } from '../model/briefContent';
 import type { EmailPart, FileRead, SheetAsset } from '../sheet/types';
 import type { Section } from '../model/sections';
@@ -123,10 +123,13 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
     const p = own({ design: d, section: Number(n) });
     const files = api.library.filter(m => media?.includes(m.id));
     const rows = templateId === 'cdp_campaigns' && isProductRow(parts[i]) && isProductRow({ ...p, key: '' });
-    const prod = rows ? rowProduct(asset.id, parts[i], content?.products ?? [], assign ?? {}, api.edits.pic, api.edits.text, files, reads) : undefined;
+    const taken = rest.map(x => x.product).filter((x): x is string => !!x);
+    const prod = rows ? rowProduct(asset.id, parts[i], content?.products ?? [], assign ?? {}, api.edits.pic, api.edits.text, files, reads, taken) : undefined;
     const next: EmailPart = { ...p, key: keyFor(p, rest), ...(prod ? { product: prod.sku || prod.name } : {}) };
     carry(parts[i], next, prod);
-    const pics = rows ? carryPictures(asset.id, parts[i], next, assign ?? {}, api.edits.pic, files, reads, prod) : undefined;
+    // A product row keeps its product's pictures; anything else (a header) keeps its main picture, never a product shot.
+    const pics = rows ? carryPictures(asset.id, parts[i], next, assign ?? {}, api.edits.pic, files, reads, prod)
+      : templateId === 'cdp_campaigns' && !isProductRow(parts[i]) ? carryMain(asset.id, parts[i], next, assign ?? {}, api.edits.pic, files, reads) : undefined;
     setParts(parts.map((x, j) => j === i ? next : x), pics);
   };
   const add = (value: string) => {
@@ -138,7 +141,25 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
     // A CDP intro or secondary goes just below the hero.
     const hero = parts.findIndex(x => sectionOf(x)?.kind === 'hero');
     if (templateId === 'cdp_campaigns' && ['copy', 'secondary'].includes(sectionOf(p)?.kind ?? '') && hero >= 0) at = hero + 1;
-    const next = [...parts]; next.splice(at, 0, { ...p, key: keyFor(p, parts) }); set(next); setOpen(at);
+    const part: EmailPart = { ...p, key: keyFor(p, parts) };
+    // A product row added: the next brief product no row shows yet -- its pictures, its name, line and button -- not
+    // the board's words and pictures dealt from every product.
+    let pics: Record<string, string> | undefined;
+    const prod = templateId === 'cdp_campaigns' && isProductRow({ ...p, key: '' })
+      ? (content?.products ?? []).find(x => !parts.some(y => y.product === (x.sku || x.name))) : undefined;
+    if (prod) {
+      part.product = prod.sku || prod.name;
+      const own = productFiles(prod, api.library.filter(m => media?.includes(m.id)), reads ?? {});
+      const at = part.key ? `${asset.id}~${part.key}` : asset.id;
+      if (own.length) pics = Object.fromEntries(pictureSlots(part).map((sl, n) => [`${at}/${sl.id}`, own[n % own.length].id]));
+      const texts = cdpSectionOf(part)?.texts ?? [];
+      const button = (t: { role: string; field: string }) => t.role === 'cta' || isButtonField(t.field);
+      const lines = [...new Map(texts.filter(t => !button(t)).map(t => [t.chars, t])).values()].sort((x, y) => (y.size ?? 0) - (x.size ?? 0));
+      const words = [prod.name, prod.line, prod.body];
+      lines.forEach((g, n) => { const v = words[n]; if (v) for (const t of texts) if (t.chars === g.chars && !button(t)) api.setText(`${at}/${t.field}`, fit(v, g.chars, [])); });
+      for (const t of texts) if (button(t)) api.setText(`${at}/${t.field}`, prod.cta ?? 'Shop Now');
+    }
+    const next = [...parts]; next.splice(at, 0, part); setParts(next, pics); setOpen(at);
     setTimeout(() => show(at, topOf(next, at)), 300);
   };
   // Where a section starts in the email: the shown sections above it, stacked.

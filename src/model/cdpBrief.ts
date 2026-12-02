@@ -19,6 +19,10 @@ export type CdpCopy = { subject?: string; preview?: string; cta?: string; cta2?:
   /** The brand page's introduction, and its heading ("Intro copy (ABOUT VALLON): …"). */
   intro?: string; introTitle?: string };
 
+/** A story slide as the brief scripts it: its line, a second line or a list ("1 Base… / 2 Mid… / 3 Shell…"), and
+ *  its own button or link sticker ("+ link sticker "Shop PEARL iZUMi""). No line of its own (a list): headline ''. */
+export type CdpSlide = { headline: string; body?: string; cta?: string };
+
 export type CdpBrief = {
   brand: string;
   /** BC (Backcountry) or CC (Competitive Cyclist). */
@@ -27,7 +31,7 @@ export type CdpBrief = {
   deliverables: { format: string; count: number; evidence: string }[];
   copy: CdpCopy;
   /** The story's slides in order, as the brief scripts them. */
-  slides: { headline: string; body?: string }[];
+  slides: CdpSlide[];
   /** Words the vendor requires verbatim ("About Rossignol"). */
   mandated?: string;
   skus: { sku: string; label?: string }[];
@@ -252,7 +256,7 @@ export function readCdpBrief(text: string, title = ''): CdpBrief {
 
   // Later lines win: the dated updates sit below the fields they correct.
   const copy: CdpCopy = {};
-  const slides: { headline: string; body?: string }[] = [];
+  const slides: CdpSlide[] = [];
   for (const raw of text.split('\n')) {
     const line = clean(raw).replace(/\*\*/g, '');
     for (const [key, re] of COPY) {
@@ -268,10 +272,23 @@ export function readCdpBrief(text: string, title = ''): CdpBrief {
       const at = Number(m[1]) - 1;
       if (at < 0 || at > 19) continue;
       const said = m[2].trim().replace(/[.;,]\s*$/, '');
-      const [head, ...rest] = said.split(/\s+\/\s+/);
-      // The quoted words are the slide's line; what follows " / " is its second line.
-      const quoted = /["“]([^"”]+)["”]/.exec(head)?.[1];
-      slides[at] = { headline: (quoted ?? head).trim(), ...(rest.length ? { body: rest.join(' / ').trim() } : {}) };
+      const cta = /\b(?:sticker|cta|button)\s*:?\s*["“]([^"”]+)["”]/i.exec(said)?.[1].trim();
+      let slide: CdpSlide;
+      const q = /^["“]([^"”]+)["”]\s*(.*)$/.exec(said);
+      if (q) {
+        // Quoted from the start: the quote is the slide's words. Three or more " / " parts in it are a list (its body,
+        // a line each); two are its line and second line; " / " after the quote is a second line too.
+        const items = q[1].split(/\s+\/\s+/).map(x => x.trim()).filter(Boolean);
+        const after = /^\/\s*(.+)$/.exec(q[2])?.[1]?.trim();
+        slide = items.length > 2 ? { headline: '', body: items.join('\n') }
+          : { headline: items[0] ?? '', ...(items[1] ?? after ? { body: items[1] ?? after } : {}) };
+      } else {
+        const [head, ...rest] = said.split(/\s+\/\s+/);
+        // The quoted words are the slide's line; what follows " / " is its second line.
+        const quoted = /["“]([^"”]+)["”]/.exec(head)?.[1];
+        slide = { headline: (quoted ?? head).trim(), ...(rest.length ? { body: rest.join(' / ').trim() } : {}) };
+      }
+      slides[at] = { ...slide, ...(cta ? { cta } : {}) };
     }
   }
 

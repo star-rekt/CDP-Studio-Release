@@ -11,25 +11,21 @@
  *    a banner a lifestyle photo, its shape matched where it can be. A finished creative, a reference or a texture is
  *    never placed (the feed skips them too). */
 import type { Sheet, FileRead, EmailPart } from './types';
-import type { Content } from '../model/briefContent';
+import { briefAssetOf, type BriefAsset, type Content } from '../model/briefContent';
 import type { UserMedia } from '../model/userMedia';
 import { DESIGNS } from '../render/templates/cdp-campaigns/designs';
 import { readCdpBrief } from '../model/cdpBrief';
-import { PAID_SIZES, sharedRootOf } from '../render/templates/cdp-campaigns/cplpIds';
+import { PAID_SIZES, cplpIndex, cplpRoot, sharedRootOf } from '../render/templates/cdp-campaigns/cplpIds';
 import { cdpBriefEmail, cdpEmailFor, cdpOwnParts, cdpSectionOf, cdpDesign, isButtonField, isProductRow, isProductGrid } from '../render/templates/cdp-campaigns/sections';
 
 const BRANDS = /\b(poc|rossignol|patagonia|picture organic|cardiff|vallon|l\.?l\.? ?bean|the north face|arc'?teryx|smith|oakley|salomon)\b/i;
 
-/** Words cut to their opening whole sentences when far longer (1.4x) than the words the designer set the line for. */
+/** The brief's words, whole. A character count can't tell what fits a box (it cut "Layer Smarter. Ride Longer." to its
+ *  first sentence, and the text contract downstream never saw the rest): the line goes in as written, the renderer
+ *  fits it to its box, and a line still over its contract is marked in the Copy panel and fitted by Claude there.
+ *  A line far longer than the board's is noted. */
 export function fit(v: string, board: string, said: string[]): string {
-  const room = Math.max(24, board.length * 1.4);
-  if (v.length <= room) return v;
-  const sentences = v.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [v];
-  let out = '';
-  for (const x of sentences) { if ((out + x).trim().length > room && out) break; out += x; }
-  out = out.trim();
-  if (out && out.length < v.length) { said.push(`Cut to fit: "${v.slice(0, 50)}…"`); return out; }
-  said.push(`Too long for its line, left whole: "${v.slice(0, 50)}…"`);
+  if (v.length > Math.max(24, board.length * 1.4)) said.push(`Long for its line (the Copy panel fits it): "${v.slice(0, 50)}…"`);
   return v;
 }
 
@@ -99,9 +95,14 @@ export function productFiles(p: Content['products'][number], files: UserMedia[],
   const shots = files.filter(m => kind(m) === 'product');
   const style = (p.sku ?? '').toUpperCase().split('-')[0];
   const norm = (x = '') => x.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  // A file that names a style code (a catalogue shot: "… (PLZ00T7-DARINK)") is that product's and no other's: the code
+  // decides, not what the reader said it shows (it called a women's jersey "The Foundation", a row named for a copy block).
+  const CODE = /\b([A-Z]{3}[A-Z0-9]{4})(?:-[A-Z0-9]{1,10}){0,2}\b/g;
   const score = (m: UserMedia) => {
     const hay = `${m.name} ${m.tags.join(' ')}`.toUpperCase();
     if (style.length >= 5 && hay.includes(style)) return 3;
+    const codes = [...m.name.matchAll(CODE)].map(x => x[1]);
+    if (style.length >= 5 && codes.length) return 0;
     // What the reader saw it as: the product's very name, else how many of its words and numbers.
     const named = reads[m.id]?.product ?? '';
     if (named && norm(named) === norm(p.name)) return 2;
@@ -306,9 +307,19 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
 
   const texts: Record<string, string> = { ...sheet.edits.text };
   const heroSlot = new Map<string, string>();
-  // A button holds a few words: the brief's call to action when it fits one (18 characters), else the house's.
-  const cta = content.cta && content.cta.length <= 18 ? content.cta : undefined;
-  if (content.cta && !cta) notes.push(`The brief's call to action is too long for a button ("${content.cta}"): buttons say Shop Now`);
+  // The brief's call to action, as written: one too long for its button is fitted in the Copy panel like any line,
+  // never swapped for the house's "Shop Now" (a vendor's own button copy was lost that way).
+  const cta = content.cta || undefined;
+  // The copy the brief gives one kind of asset (a PLP card's headline, the paid posts' caption): that asset's own,
+  // before the campaign's. A story's frames and a product's lines are placed by their own rules.
+  const lineFor = (k: BriefAsset, role: string) => (content.copy ?? [])
+    .find(l => l.for === k && l.role === role && !/frame|slide|product|block \d|card \d/i.test(l.part ?? ''))?.text;
+  const ownOf = (format: string) => {
+    const k = briefAssetOf(format);
+    const ks: BriefAsset[] = k === 'paid-social' ? ['paid-social', 'social'] : k === 'story' ? ['story'] : k === 'other' ? [] : [k];
+    const get = (role: string) => ks.map(x => lineFor(x, role)).find(Boolean);
+    return { headline: get('headline'), sub: get('subheadline') ?? get('body'), cta: get('cta') };
+  };
   const other = (w: string) => !!brand && BRANDS.test(w) && !new RegExp(`\\b${brand}\\b`, 'i').test(w);
   /** A PLP card's or an LP's own slots (the frame's slot map and layout: each layer's words, size, place, whether it's
    *  drawn): its hero is the band of its large pictures; there its largest line the headline, a subhead the brief's
@@ -317,13 +328,14 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
   const frameTexts = (a: Sheet['assets'][number]) => {
     const r = heroRoles(a); if (!r) return;
     const { inHero, lines, head, sub, para } = r;
+    const own = ownOf(a.format), headline = own.headline ?? content.headline, subline = own.sub ?? content.subheadline ?? content.intro;
     const paraCopy = content.about ?? content.intro ?? content.products[0]?.body;
     for (const sl of lines) {
       const key = `${a.id}/${sl.key}`, words = sl.words;
-      if (sl === head && content.headline) texts[key] = fit(content.headline, words, notes);
-      else if ((sl === sub || /subhead/.test(sl.key) && inHero(sl)) && (content.subheadline || content.intro)) texts[key] = fit((content.subheadline ?? content.intro)!, words, notes);
+      if (sl === head && headline) texts[key] = fit(headline, words, notes);
+      else if ((sl === sub || /subhead/.test(sl.key) && inHero(sl)) && subline) texts[key] = fit(subline, words, notes);
       else if (sl === para && paraCopy) texts[key] = fit(paraCopy, words, notes);
-      else if (sl.button && inHero(sl) && /^plp/.test(a.format)) texts[key] = cta ?? 'Shop Now';
+      else if (sl.button && inHero(sl) && /^plp/.test(a.format)) texts[key] = own.cta ?? cta ?? 'Shop Now';
       else if (other(words)) {
         if (words.replace(BRANDS, '').trim().length <= 2) texts[key] = brand;
         else if (words.length > 60) { const about = paraCopy; texts[key] = about ? fit(about, words, notes) : '';
@@ -335,23 +347,39 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
   };
   const assign: Record<string, string> = { ...(sheet.assign ?? {}) };
   if (only) for (const k of Object.keys(assign)) if (k.startsWith(`${only.asset}/`) || k.startsWith(`${only.asset}~`)) delete assign[k];
-  // The story's frames, in order, each with the lines the brief scripts for it ("Frame 1: …").
-  const slides = readCdpBrief(sheet.brief.text).slides;
+  // Words kept only when they're the brief's own.
+  const briefText = plainWords(sheet.brief.text ?? '');
+  const briefs = (v?: string) => v && briefText.includes(plainWords(v)) ? v : undefined;
+  // The story's frames, in order, each with the lines the brief scripts for it ("Frame 1: …"); where the brief reader
+  // found none (labelled another way), the frames Claude read: its story lines by their frame.
+  const read = readCdpBrief(sheet.brief.text).slides;
+  const fromCopy: { headline: string; body?: string; cta?: string }[] = [];
+  for (const l of (content.copy ?? []).filter(x => x.for === 'story')) {
+    const n = Number(/(?:frame|slide)\s*(\d+)/i.exec(l.part ?? '')?.[1] ?? 0) - 1;
+    if (n < 0 || n > 19) continue;
+    const f = fromCopy[n] ??= { headline: '' };
+    if (l.role === 'cta') f.cta ??= l.text;
+    else if (!f.headline && l.role !== 'body') f.headline = l.text;
+    else f.body = f.body ? `${f.body}\n${l.text}` : l.text;
+  }
+  const slides = read.length ? read : fromCopy.filter(Boolean);
   const stories = sheet.assets.filter(a => a.format === 'paid-social-story').map(a => a.id);
   const assets = sheet.assets.map(a => {
     if (only && a.id !== only.asset) return a;
-    // Every format's own copy: the brief's headline, line and call to action where it has them.
-    let copy = { ...a.copy, ...(content.headline ? { title: content.headline } : {}),
-      ...(content.subheadline || content.intro ? { body: content.subheadline ?? content.intro } : {}),
-      // (The brief's button line too long for a button: Shop Now -- not left as the brief reader had it.)
-      ...(cta ? { cta } : a.copy.cta && a.copy.cta.length > 18 ? { cta: 'Shop Now' } : {}) };
+    // Every format's own copy: what the brief gives this kind of asset, else the campaign's headline, line and button.
+    const own = ownOf(a.format);
+    const title = own.headline ?? content.headline, line = own.sub ?? content.subheadline ?? content.intro, button = own.cta ?? cta;
+    let copy = { ...a.copy, ...(title ? { title } : {}), ...(line ? { body: line } : {}), ...(button ? { cta: button } : {}),
+      // The email's subject and preview, however the brief labelled them -- and only the brief's: a template's own
+      // (another campaign's "Insulation that keeps up with any kind of cold") is never left in.
+      ...(a.format === 'email-body' ? { subject: briefs(a.copy.subject) ?? content.subject ?? '', preview: briefs(a.copy.preview) ?? content.preview ?? '' } : {}) };
     // A story frame the brief scripts: its own lines, never the email's. No line of its own (a list): the campaign's
     // headline above it; no second line: none.
     const slide = a.format === 'paid-social-story' ? slides[stories.indexOf(a.id)] : undefined;
     if (slide) {
       const { body: _, ...rest } = copy;
       copy = { ...rest, title: slide.headline || content.headline || a.copy.title, ...(slide.body ? { body: slide.body } : {}),
-        ...(slide.cta && slide.cta.length <= 18 ? { cta: slide.cta } : {}) };
+        ...(slide.cta ? { cta: slide.cta } : {}) };
     }
     // A lab-made PLP card or LP: its own text slots by what they are.
     if (/^(plp-card|lp)-/.test(a.format)) frameTexts(a);
@@ -362,7 +390,7 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
     const design = only?.design ?? emailDesign(products.map(p => filesFor(p).filter(m => kind(m) === 'product').length), notes)
       ?? cdpEmailFor(products.length) ?? (a.variant !== 'base' ? a.variant : DESIGNS.find(d => d.format === 'email-body')!.id);
     const built = cdpBriefEmail(design, a.id, { blocks: products.map(p => ({ title: p.name, tagline: p.line, body: p.body })),
-      copy: { headline: content.headline, subheadline: content.subheadline, body: content.intro } });
+      copy: { headline: own.headline ?? content.headline, subheadline: own.sub ?? content.subheadline, body: content.intro } });
     // (A design change keeps what was typed for the old design: its slots are its own, there if it's picked again.)
     if (!only) for (const k of Object.keys(texts)) if (k === a.id || k.startsWith(`${a.id}/`) || k.startsWith(`${a.id}~`)) delete texts[k];
     const parts: EmailPart[] = (built.parts ?? cdpOwnParts(design)).map(p => ({ ...p }));
@@ -463,5 +491,53 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
   }
   // Unplaced first; then, when they run out, the placed ones latest-first -- the email's hero last of all.
   const photoOrder = only && sheet.photoOrder ? sheet.photoOrder : [...lifestyle.filter(m => !usedLife.has(m.id)).map(m => m.id), ...[...usedLife].reverse()];
-  return { sheet: { ...sheet, assets, edits: { ...sheet.edits, text: texts }, reads, assign, photoOrder }, notes: [...new Set(notes)] };
+  // The brand page's category cards: each labelled with its category as the brief names them ("Viz nav categories:
+  // Skis / Women's Skis / Ski Boots / Shop All Rossignol"), not the house's stock labels or the hero's headline.
+  if (!only) {
+    const nav = readCdpBrief(sheet.brief.text).nav;
+    for (const a of assets.filter(x => x.format === 'cplp-card')) {
+      const n = cplpIndex(a.id), label = nav[n - 1];
+      if (label) texts[`${cplpRoot(a.id)}/card-${n}/label`] = label;
+    }
+  }
+  // Every line of copy the brief supplies, checked against what's now in the assets: a line placed nowhere is listed.
+  const unplaced = only ? sheet.unplaced : unplacedLines(content, assets, texts);
+  return { sheet: { ...sheet, assets, edits: { ...sheet.edits, text: texts }, reads, assign, photoOrder, unplaced }, notes: [...new Set(notes)] };
+}
+
+/** Words compared as a reader would: quotes, dashes, spacing and closing stops evened out. */
+const plainWords = (x: string) => x.replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-')
+  // A list written "a / b / c" in the brief and set a line each in the asset reads the same.
+  .replace(/\s+\/\s+/g, ' ').replace(/\s+/g, ' ')
+  .toLowerCase().trim().replace(/^["']+|["'.!:,;]+$/g, '').trim();
+
+/** The brief's copy lines no asset carries (whole, or as the start of a longer line it was set into). */
+export function unplacedLines(content: Content, assets: Sheet['assets'], texts: Record<string, string>): NonNullable<Sheet['unplaced']> {
+  const shown = [...assets.flatMap(a => Object.values(a.copy ?? {})), ...Object.values(texts)]
+    .filter((v): v is string => typeof v === 'string' && !!v.trim()).map(plainWords);
+  const placed = (t: string) => { const w = plainWords(t); return shown.some(x => x.includes(w)); };
+  const seen = new Set<string>(), out: NonNullable<Sheet['unplaced']> = [];
+  for (const l of content.copy ?? []) {
+    const k = plainWords(l.text);
+    if (seen.has(k) || k.length < 3) continue;
+    seen.add(k);
+    if (!placed(l.text)) out.push({ text: l.text, for: l.for, role: l.role, ...(l.part ? { part: l.part } : {}) });
+  }
+  return out;
+}
+
+/** Whether the brief gives the paid posts copy of their own (else Claude writes it: writtenPaidCopy). */
+export const paidHasOwnCopy = (content: Content) => (content.copy ?? [])
+  .some(l => (l.for === 'paid-social' || l.for === 'social') && ['headline', 'subheadline', 'body'].includes(l.role));
+
+/** Claude's paid-post copy into the paid set's shared lines, marked "Written by Claude" in the Copy panel. */
+export function writtenPaidCopy(sheet: Sheet, written: { headline?: string; line?: string }): Sheet {
+  const roots = [...new Set(sheet.assets.filter(a => PAID_SIZES.has(a.format)).map(a => sharedRootOf(a.id) ?? a.id))];
+  if (!roots.length || !written.headline) return sheet;
+  const text = { ...sheet.edits.text }, aiFit = { ...(sheet.aiFit ?? {}) };
+  for (const r of roots) for (const [field, v] of [['headline', written.headline], ['line', written.line]] as const) {
+    if (!v) continue;
+    text[`${r}/${field}`] = v; aiFit[`${r}/${field}`] = { from: '', text: v, written: true };
+  }
+  return { ...sheet, edits: { ...sheet.edits, text }, aiFit };
 }

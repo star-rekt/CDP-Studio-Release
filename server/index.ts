@@ -73,6 +73,7 @@ import * as wrike from './wrike.ts';
 import { intake } from './intake.ts';
 import { checkProducts, fetchProducts, type Wanted } from './catalogue.ts';
 import { fitLines, type FitLine } from './fitCopy.ts';
+import { paidCopy } from './paidCopy.ts';
 import { strToU8, zipSync } from 'fflate';
 import { planCampaign, type PlanIn } from './planCampaign.ts';
 import { saveToken, type TokenKind } from './tokens.ts';
@@ -615,6 +616,14 @@ const server = createServer(async (req, res) => {
       const { lines } = JSON.parse(await body(req)) as { lines?: FitLine[] };
       return send(200, await fitLines(Array.isArray(lines) ? lines : []));
     }
+    // The paid posts' copy, written by Claude when the brief gives them none (paidCopy.ts): once per brief.
+    if (url.pathname === '/ai/paid-copy' && req.method === 'POST') {
+      const { brief, headline, subheadline, brand } = JSON.parse(await body(req)) as { brief?: string; headline?: string; subheadline?: string; brand?: string };
+      if (!brief?.trim()) return send(400, { error: 'no brief' });
+      const r = await paidCopy(brief, { headline, subheadline, brand });
+      return r.headline ? send(200, r) : send(502, r);
+    }
+
     if (url.pathname === '/ai/content' && req.method === 'POST') {
       const { brief } = JSON.parse(await body(req)) as { brief?: string };
       if (!brief?.trim()) return send(400, { error: 'no brief' });

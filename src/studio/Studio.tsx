@@ -30,8 +30,8 @@ import { AddPanel, FrameSize } from './AddPanel';
 import { useEditApi } from '../edit/useEditApi';
 import { readBrief } from '../model/brief';
 import { readBriefWithAi, readContent, understandFiles } from '../ai/client';
-import { checkContent, contentFromReader, type Content } from '../model/briefContent';
-import { cdpFill, cdpTwins } from '../sheet/cdpFill';
+import { briefAssetOf, checkContent, contentFromReader, deliverableFormats, type Content } from '../model/briefContent';
+import { cdpFill, cdpTwins, paidHasOwnCopy, unplacedLines, writtenPaidCopy } from '../sheet/cdpFill';
 import { logosForBrand, wordmarkLogos } from '../model/brandLogos';
 import { isCdpBrief, readCdpBrief, skusIn } from '../model/cdpBrief';
 import { cdpBriefEmail, cdpSecondaryTexts, isButtonField } from '../render/templates/cdp-campaigns/sections';
@@ -616,6 +616,18 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           <Field key={`picked-${pickedLine.id}`} f={pickedLine} fit={fits[pickedLine.id]} on name={nameFor(pickedLine)} sheet={sheet} setSheet={setSheet} /></div>}
         {fields.filter(mainLine).map(f => <Field key={f.id} f={f} fit={fits[f.id]} on={f.id === api.selected} name={nameFor(f)} sheet={sheet} setSheet={setSheet} />)}
         {!fields.some(mainLine) && <p className="st-quiet">Nothing from the brief on this one.</p>}
+        {/* Copy the brief supplies that no asset carries, for this kind of asset or the whole campaign: listed, never
+            dropped quietly. Live: a line typed in anywhere leaves the list. */}
+        {(() => {
+          if (!sheet.content?.copy?.length) return null;
+          const kind = briefAssetOf(a.format);
+          const left = unplacedLines(sheet.content, sheet.assets, sheet.edits.text).filter(l => l.for === kind || l.for === 'any');
+          return left.length ? <div className="st-unplaced"><h4>From the brief, not in any asset yet</h4>
+            {left.map(l => <div key={l.text} className="st-field is-wrap"><span className="st-field-head">{l.role}{l.part ? ` · ${l.part}` : ''}</span>
+              <span className="st-unplaced-text">{l.text}</span>
+              <button type="button" className="st-link" onClick={() => void navigator.clipboard?.writeText(l.text)}>Copy</button></div>)}
+          </div> : null;
+        })()}
         {fields.some(f => !mainLine(f)) && <details className="st-more"><summary>More copy (template)</summary>
           {fields.filter(f => !mainLine(f)).map(f => <Field key={f.id} f={f} fit={fits[f.id]} name={nameFor(f)} sheet={sheet} setSheet={setSheet} />)}
         </details>}
@@ -748,9 +760,9 @@ function Field({ f, fit, name, sheet, setSheet, on }: { f: Fld; fit?: FieldFit; 
   });
   return <label ref={at} className={`st-field is-${value.trim() ? fit?.status ?? 'ok' : 'empty'}${on ? ' is-picked' : ''}`}>
     <span className="st-field-head">{name}
-      {fitted ? <button type="button" className="st-link" title={ai!.from} onClick={e => { e.preventDefault(); original(); }}>Brief’s original</button>
+      {fitted && !ai!.written ? <button type="button" className="st-link" title={ai!.from} onClick={e => { e.preventDefault(); original(); }}>Brief’s original</button>
         : edited && <button type="button" className="st-link" onClick={() => set()}>Restore</button>}</span>
-    {fitted && <span className="st-ai-fit">{ai!.reworded ? 'Reworded' : 'Fitted'} by Claude</span>}
+    {fitted && <span className="st-ai-fit">{ai!.written ? 'Written' : ai!.reworded ? 'Reworded' : 'Fitted'} by Claude</span>}
     <textarea rows={Math.min(5, Math.max(1, value.split('\n').length, Math.ceil(value.length / 32)))} value={value}
       placeholder="Empty: this line shows nothing" onChange={e => set(e.target.value)} />
     {value.trim() ? fit && <small>{FIT_WORDS[fit.status]}{fit.ideal ? ` · ${fit.chars} of ${fit.ideal} characters` : ''}
@@ -922,6 +934,14 @@ function Start({ onOpen }: { onOpen: (s: Sheet) => void }) {
           const checked = checkContent({ ...raw, products: (raw.products ?? []).filter(p => p?.name), motion: !!raw.motion }, text);
           content = checked.content;
           if (checked.dropped.length) lines.push(`Not used (not the brief\u2019s own words): ${checked.dropped.join(' | ')}`);
+          // Assets the brief asks for that its labels didn't say the way the brief reader looks for: built too.
+          const asked = deliverableFormats(content), have = new Set(sheet.assets.map(x => x.format));
+          const extra = Object.entries(asked).filter(([f]) => !have.has(f));
+          if (extra.length) {
+            sheet = { ...buildSheet(text, templateId, name.trim(), html, ai, { formats: [...have, ...extra.map(([f]) => f)], quantities: Object.fromEntries(extra) }),
+              ...(media.length ? { media } : {}) };
+            lines.push(`Also asked for by the brief: ${extra.map(([f, n]) => `${f} \u00d7${n}`).join(', ')}.`);
+          }
         } catch {
           content = contentFromReader(text, name.trim());
           lines.push('The copy was read from the brief\u2019s labels (Claude couldn\u2019t be reached).');
@@ -976,6 +996,15 @@ function Start({ onOpen }: { onOpen: (s: Sheet) => void }) {
         const filled = cdpFill({ ...sheet, content, aiPlan }, content, reads, library);
         sheet = filled.sheet;
         lines.push(...filled.notes);
+        // The paid posts, when the brief gives them no copy of their own: Claude writes it from the brief, marked.
+        if (sheet.assets.some(x => PAID_SIZES.has(x.format)) && !paidHasOwnCopy(content)) {
+          setStep('Writing the paid posts\u2019 copy…');
+          try {
+            const r = await fetch('/ai/paid-copy', { method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ brief: text, headline: content.headline, subheadline: content.subheadline, brand: content.brand }) });
+            if (r.ok) { sheet = writtenPaidCopy(sheet, await r.json()); lines.push('The paid posts\u2019 copy was written by Claude (the brief gives none): marked in the Copy panel.'); }
+          } catch { lines.push('The paid posts keep the campaign\u2019s headline (Claude couldn\u2019t write theirs).'); }
+        }
       }
       await saveSession(sheet);
       if (cdpRun) {

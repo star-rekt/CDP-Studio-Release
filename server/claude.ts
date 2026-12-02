@@ -23,7 +23,10 @@ export function ask(prompt: string, tools: string, turns = 8,
                     timeoutMs = 300_000, model?: string): Promise<Run> {
   const started = Date.now();
   return new Promise(resolve => {
-    const p = spawn('claude', ['-p', '--max-turns', String(tools ? turns : 1),
+    // A call with no tools still gets three turns: one spent reaching for a tool it isn't allowed (it happens on a long
+    // form) ended the run with "Reached max turns (1)" and no answer -- and the brief was read by its labels instead.
+    // Tools stay refused, so the extra turns can only end in the answer.
+    const p = spawn('claude', ['-p', '--max-turns', String(tools ? turns : 3),
                                '--allowed-tools', tools,
                                ...(model ? ['--model', model] : [])],
       { stdio: ['pipe', 'pipe', 'pipe'] });

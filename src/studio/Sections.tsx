@@ -124,7 +124,10 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
     const files = api.library.filter(m => media?.includes(m.id));
     const rows = templateId === 'cdp_campaigns' && isProductRow(parts[i]) && isProductRow({ ...p, key: '' });
     const taken = rest.map(x => x.product).filter((x): x is string => !!x);
-    const prod = rows ? rowProduct(asset.id, parts[i], content?.products ?? [], assign ?? {}, api.edits.pic, api.edits.text, files, reads, taken) : undefined;
+    // A row that can't be told (its title isn't a product's: "HERO PRODUCT 1", when the brief was read by its labels)
+    // takes the next product no other row shows -- one product's pictures, never slots dealt from all of them.
+    const prod = rows ? rowProduct(asset.id, parts[i], content?.products ?? [], assign ?? {}, api.edits.pic, api.edits.text, files, reads, taken)
+      ?? (content?.products ?? []).find(x => !taken.includes(x.sku || x.name)) : undefined;
     const next: EmailPart = { ...p, key: keyFor(p, rest), ...(prod ? { product: prod.sku || prod.name } : {}) };
     carry(parts[i], next, prod);
     // A product row keeps its product's pictures; anything else (a header) keeps its main picture, never a product shot.

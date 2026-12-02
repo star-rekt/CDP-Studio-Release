@@ -39,6 +39,8 @@ export type CdpBrief = {
   featured: { sku: string; label?: string }[];
   /** The PLP cards' categories and flight dates, as written. */
   plpTargeting?: string;
+  /** The brand page's category cards, in order, as the brief names them ("Viz nav categories: Skis / Ski Boots"). */
+  nav: string[];
   /** The email's copy blocks, in order (Featured SKUs: "Soul 102" / its line / its paragraph);
    *  a "Shop All …" block is the email's closer. */
   blocks: CdpBlock[];
@@ -190,11 +192,13 @@ function value(s: string): string | undefined {
   return !v || /^\[|^tbd\b|^n\/?a$|^(?:not\s+(?:supplied|specified|provided)|incomplete|to\s+confirm|missing)\b/i.test(v) ? undefined : v;
 }
 
+// A label may name its asset first ("Hero CTA:", "Email subject line:"), and a note in brackets before the colon
+// ("Subject line (FORM suggested):").
 const COPY: [keyof CdpCopy, RegExp][] = [
-  ['subject', /^(?:e-?mail\s+)?subject(?:\s+line)?\s*[:\-–]\s*(.+)$/i],
-  ['preview', /^(?:preview|pre-?header)(?:\s+text)?\s*[:\-–]\s*(.+)$/i],
+  ['subject', /^(?:e-?mail\s+)?subject(?:\s+line)?(?:\s*\([^)]*\))?\s*[:\-–]\s*(.+)$/i],
+  ['preview', /^(?:e-?mail\s+)?(?:preview|pre-?header)(?:\s+text)?(?:\s*\([^)]*\))?\s*[:\-–]\s*(.+)$/i],
   ['cta2', /^(?:secondary\s+(?:cta|button)(?:\s+copy)?|(?:button|cta)\s*2(?:\s+copy)?)\s*[:\-–]\s*(.+)$/i],
-  ['cta', /^(?:primary\s+)?(?:button(?:\s+copy)?|cta(?:\s+copy)?)\s*[:\-–]\s*(.+)$/i],
+  ['cta', /^(?:(?:primary|hero|e-?mail)\s+)?(?:button(?:\s+copy)?|cta(?:\s+copy)?)(?:\s*\([^)]*\))?\s*[:\-–]\s*(.+)$/i],
   ['subheadline', /^(?:hero\s+)?sub\s*-?\s*head(?:line|er)?(?:\s+text)?\s*[:\-–]\s*(.+)$/i],
   ['headline', /^(?:hero\s+headline|headline|below\s+hero\s+image)\s*[:\-–]\s*(.+)$/i],
   ['body', /^hero\s+body(?:\s+copy)?\s*[:\-–]\s*(.+)$/i],
@@ -299,6 +303,7 @@ export function readCdpBrief(text: string, title = ''): CdpBrief {
     skus: skusIn([s.skus, s.comments].filter(Boolean).join('\n')),
     featured: skusIn(s.skus ?? ''),
     plpTargeting: s.plp || undefined,
+    nav: /viz(?:ual)?\s+nav[^:\n]*:\s*([^\n]+)/i.exec(text)?.[1].split(/\s*[\/,|]\s*/).map(x => x.trim()).filter(Boolean) ?? [],
     blocks: blocksIn(s.skus ?? ''),
     theme: themeOf(title),
   };

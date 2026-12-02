@@ -99,7 +99,12 @@ export type Sheet = {
   aiPlan?: { email: { header: string; rows: string[][]; grid: boolean }; social: string; story: string[]; lp: string; plp: string; billboard: string };
   /** Lines Claude fitted to their contract (Copy panel): the words before, Claude's, whether it reworded, and whether
    *  the brief's original was put back (then it's never fitted again). */
-  aiFit?: Record<string, { from: string; text: string; reworded?: boolean; declined?: boolean; tries?: number }>;
+  aiFit?: Record<string, { from: string; text: string; reworded?: boolean; declined?: boolean; tries?: number;
+    /** Written by Claude from the brief (an asset the brief gives no copy of its own): `from` is empty. */
+    written?: boolean }>;
+  /** Copy the brief supplies that the fill placed in no asset: listed in the Copy panel of the asset it's for (every
+   *  asset's, for the whole campaign's), so nothing the brief gave is dropped without anyone seeing it. */
+  unplaced?: { text: string; for: string; role: string; part?: string }[];
   createdAt: string;
   updatedAt: string;
   name: string;

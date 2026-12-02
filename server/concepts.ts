@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { DATA, PUBLIC } from './paths.ts';
 import { ask, firstJson } from './claude.ts';
-import { briefContent } from './content.ts';
+import { briefContent, CONTENT_VERSION } from './content.ts';
 import type { Facts } from '../src/render/figma-model/facts.ts';
 
 const run = promisify(execFile);
@@ -87,11 +87,16 @@ export async function conceptsFor(templates: TemplateIn[], opts: { images?: bool
 
 /** A brief's content (content.ts), read once per brief text and kept. */
 export async function contentCached(brief: string): Promise<{ content?: Record<string, unknown>; calls: number; error?: string }> {
-  const cache = await load(), key = sha(brief);
+  // Keyed by the form's version too: a brief read with an older form is read again.
+  const cache = await load(), key = sha(`v${CONTENT_VERSION}|${brief}`);
   if (cache.briefs[key]) return { content: cache.briefs[key] as Record<string, unknown>, calls: 0 };
-  const r = await briefContent(brief);
-  if (!r.content) return { error: r.error, calls: 1 };
+  // Once more on a failure (a run that ends without the form happens now and then, more with several at once): only
+  // after two does Create fall back to reading the brief by its labels.
+  let r = await briefContent(brief), calls = 1;
+  if (!r.content) { console.error(`Brief reading failed (${r.error}); trying once more`); r = await briefContent(brief); calls = 2; }
+  if (!r.content) console.error(`Brief reading failed again (${r.error}): the brief is read by its labels`);
+  if (!r.content) return { error: r.error, calls };
   cache.briefs[key] = r.content;
   await save(cache);
-  return { content: r.content, calls: 1 };
+  return { content: r.content, calls };
 }

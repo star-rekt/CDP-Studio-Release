@@ -266,3 +266,6 @@ select.st-addtype { font: inherit; padding: 9px 10px; border: 1px dashed var(--l
 
 /* A line Claude fitted to its contract. */
 .st-ai-fit { display: inline-block; margin: 0 0 4px; font-size: 11px; color: #7a4bd6; }
+.st-unplaced { margin-top: 14px; padding-top: 10px; border-top: 1px solid #e6e1d8; }
+.st-unplaced h4 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #b3261e; }
+.st-unplaced-text { display: block; font-size: 13px; line-height: 1.35; margin: 2px 0 4px; white-space: pre-line; }

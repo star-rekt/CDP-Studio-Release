@@ -363,6 +363,12 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
     else f.body = f.body ? `${f.body}\n${l.text}` : l.text;
   }
   const slides = read.length ? read : fromCopy.filter(Boolean);
+  // The brief's email lines, for a subject or preview it doesn't label: its first of a role, or its email copy's first
+  // sentence short enough to preview (90 characters).
+  const emailCopy = (content.copy ?? []).filter(l => l.for === 'email' || l.for === 'any');
+  const emailLine = (role: string) => emailCopy.find(l => l.role === role)?.text.trim() || undefined;
+  const emailSentence = () => emailCopy.filter(l => l.role === 'body').flatMap(l => l.text.split(/(?<=[.!?])\s+|\n+/))
+    .map(x => x.trim()).find(x => x.length >= 12 && x.length <= 90);
   const stories = sheet.assets.filter(a => a.format === 'paid-social-story').map(a => a.id);
   const assets = sheet.assets.map(a => {
     if (only && a.id !== only.asset) return a;
@@ -371,8 +377,10 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
     const title = own.headline ?? content.headline, line = own.sub ?? content.subheadline ?? content.intro, button = own.cta ?? cta;
     let copy = { ...a.copy, ...(title ? { title } : {}), ...(line ? { body: line } : {}), ...(button ? { cta: button } : {}),
       // The email's subject and preview, however the brief labelled them -- and only the brief's: a template's own
-      // (another campaign's "Insulation that keeps up with any kind of cold") is never left in.
-      ...(a.format === 'email-body' ? { subject: briefs(a.copy.subject) ?? content.subject ?? '', preview: briefs(a.copy.preview) ?? content.preview ?? '' } : {}) };
+      // (another campaign's "Insulation that keeps up with any kind of cold") is never left in. A brief giving none:
+      // its headline and line, still its own words (the user, 2026-12-06); neither, empty (the band shows a placeholder).
+      ...(a.format === 'email-body' ? { subject: briefs(a.copy.subject) ?? content.subject ?? content.headline ?? emailLine('subject') ?? emailLine('headline') ?? '',
+        preview: briefs(a.copy.preview) ?? content.preview ?? content.subheadline ?? emailLine('preview') ?? emailSentence() ?? '' } : {}) };
     // A story frame the brief scripts: its own lines, never the email's. No line of its own (a list): the campaign's
     // headline above it; no second line: none.
     const slide = a.format === 'paid-social-story' ? slides[stories.indexOf(a.id)] : undefined;

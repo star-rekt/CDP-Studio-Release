@@ -3150,7 +3150,7 @@ async function paidCopy(brief, given) {
   return { headline, line, calls: 1 };
 }
 
-// ../CDP-Studio/node_modules/fflate/esm/index.mjs
+// node_modules/fflate/esm/index.mjs
 import { createRequire as createRequire3 } from "module";
 var require2 = createRequire3("/");
 var Worker;

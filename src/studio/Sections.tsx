@@ -36,12 +36,14 @@ function stylesOf(templateId: string) {
       pictures: templateId === 'cdp_campaigns' && !(cdpSectionOf({ design: x.design, section: x.section, key: '' })?.texts ?? []).some(t => (t.size ?? 0) >= 40) }));
 }
 
-export function Sections({ templateId, asset, design, brief, content, setParts, show, media, reads, assign }: { templateId: string; asset: SheetAsset; design: string;
+export function Sections({ templateId, asset, design, brief, content, setParts, setSubjectOff, show, media, reads, assign }: { templateId: string; asset: SheetAsset; design: string;
   /** The brief's copy as read at Create: a restyled product row's line when the old row had none of the brief's. */
   content?: Content;
   /** The send's sections in the brief (a Flash email's own). */
   brief?: Section[];
   setParts: (parts: EmailPart[] | undefined, assign?: Record<string, string>) => void;
+  /** A CDP email's subject band on or off (asset.subjectOff); unset, the email has no band to offer. */
+  setSubjectOff?: (off: boolean) => void;
   /** The campaign's files, what each was read as, and the brief's picture for each slot: a restyled product row's
    *  pictures follow it. */
   media?: string[]; reads?: Record<string, FileRead>; assign?: Record<string, string>;
@@ -171,6 +173,15 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
 
   return <>
     <ol className="st-sections">
+      {/* The subject band: always first, never moved, restyled or removed -- only shown or hidden. */}
+      {setSubjectOff && <li className={asset.subjectOff ? 'is-off' : ''}>
+        <div className="st-sec-row">
+          <span className="st-grip" aria-hidden style={{ visibility: 'hidden' }}>⋮⋮</span>
+          <input type="checkbox" checked={!asset.subjectOff} title={asset.subjectOff ? 'Show' : 'Hide'} onChange={() => setSubjectOff(!asset.subjectOff)} />
+          <span className="st-sec-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            title={asset.copy.subject}>Subject line · {asset.copy.subject || 'none in the brief'}</span>
+        </div>
+      </li>}
       {parts.map((p, i) => {
         const s = sectionOf(p);
         if (!s || !OFFERED.includes(s.kind)) return null;

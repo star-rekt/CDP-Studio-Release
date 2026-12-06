@@ -67,6 +67,8 @@ export type SheetAsset = {
   /** An email built of its template's sections (Named Sale), top to bottom;
    *  unset, it's its design's own. */
   parts?: EmailPart[];
+  /** A CDP email's subject band (its subject line and preview over the email) turned off in the Sections panel. */
+  subjectOff?: true;
   /** What in the brief decided this, in words. */
   because: string;
 };

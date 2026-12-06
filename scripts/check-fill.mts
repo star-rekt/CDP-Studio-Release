@@ -1,7 +1,7 @@
 /** The CDP fill on real briefs, replayed from their saved readings (no Claude call): every piece of copy a brief
  *  supplies under a label ("Headline:", "Subject line (FORM suggested):", "Hero CTA:", "Frame 2:", "Copy block 1
  *  (verbatim):") must end up in an asset, or be listed in the Copy panel as not placed -- never dropped quietly. And:
- *  the email's subject and preview are the brief's or empty (never a template's own), a scripted story frame carries
+ *  the email's subject and preview are the brief's (never a template's own, never empty when it has email copy), a scripted story frame carries
  *  its line, a headline goes in whole, and the brand page's category cards carry the brief's categories.
  *
  *  The briefs are the company's own, so they're never committed: each is a fixture in data/fill-fixtures/*.json
@@ -77,6 +77,8 @@ for (const f of files) {
   for (const a of filled.assets.filter(x => x.format === 'email-body')) for (const k of ['subject', 'preview'] as const) {
     const v = a.copy[k];
     if (v && !brief.includes(norm(v))) say(`the email's ${k} "${v.slice(0, 60)}" isn't the brief's`);
+    // ... and never empty when the brief has email copy to take it from (its subject band would show a placeholder).
+    if (!v && (fx.content.copy ?? []).some(l => l.for === 'email' || l.for === 'any')) say(`the email's ${k} is empty though the brief has email copy`);
   }
   // 3. Each scripted story frame carries its line.
   const slides = readCdpBrief(fx.brief.text).slides;

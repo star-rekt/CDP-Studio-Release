@@ -692,6 +692,8 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           </select></>}
         {format === 'email-body' && hasSections(sheet.templateId) && design && <><h3>Sections</h3>
           <Sections templateId={sheet.templateId} asset={a} brief={doc.sends[sendIndex]?.sections} content={sheet.content} design={design} setParts={setParts}
+            setSubjectOff={sheet.templateId === 'cdp_campaigns' && a.format === 'email-body' ? off => setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(),
+              assets: s.assets.map(x => x.id === a.id ? { ...x, subjectOff: off ? true : undefined } : x) })) : undefined}
             media={sheet.media} reads={sheet.reads} assign={sheet.assign}
             show={(part, top) => {
               const el = stage.current?.querySelector(`[data-part="${part}"]`), at = pane.current;

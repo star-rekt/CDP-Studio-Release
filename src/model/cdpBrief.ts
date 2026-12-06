@@ -187,7 +187,7 @@ function deliverablesIn(block: string) {
 
 /** A copy line's value: unquoted, without the editor's notes, never a placeholder. */
 function value(s: string): string | undefined {
-  const v = s.replace(/\s*\((?:corrected|added|updated|see|was|this is)[^)]*\)\s*$/i, '')
+  const v = s.replace(/[\u200B-\u200F\u2060\uFEFF]/g, '').replace(/\s*\((?:corrected|added|updated|see|was|this is)[^)]*\)\s*$/i, '')
     .replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').trim();
   return !v || /^\[|^tbd\b|^n\/?a$|^(?:not\s+(?:supplied|specified|provided)|incomplete|to\s+confirm|missing)\b/i.test(v) ? undefined : v;
 }
@@ -195,14 +195,23 @@ function value(s: string): string | undefined {
 // A label may name its asset first ("Hero CTA:", "Email subject line:"), and a note in brackets before the colon
 // ("Subject line (FORM suggested):").
 const COPY: [keyof CdpCopy, RegExp][] = [
-  ['subject', /^(?:e-?mail\s+)?subject(?:\s+line)?(?:\s*\([^)]*\))?\s*[:\-–]\s*(.+)$/i],
-  ['preview', /^(?:e-?mail\s+)?(?:preview|pre-?header)(?:\s+text)?(?:\s*\([^)]*\))?\s*[:\-–]\s*(.+)$/i],
+  ['subject', /^(?:e-?mail\s+)?(?:subject(?:\s+line)?|sl)(?:\s*\([^)]*\))?\s*[:\-–]\s*(.+)$/i],
+  ['preview', /^(?:e-?mail\s+)?(?:preview|pre-?header|ph)(?:\s+text)?(?:\s*\([^)]*\))?\s*[:\-–]\s*(.+)$/i],
   ['cta2', /^(?:secondary\s+(?:cta|button)(?:\s+copy)?|(?:button|cta)\s*2(?:\s+copy)?)\s*[:\-–]\s*(.+)$/i],
   ['cta', /^(?:(?:primary|hero|e-?mail)\s+)?(?:button(?:\s+copy)?|cta(?:\s+copy)?)(?:\s*\([^)]*\))?\s*[:\-–]\s*(.+)$/i],
   ['subheadline', /^(?:hero\s+)?sub\s*-?\s*head(?:line|er)?(?:\s+text)?\s*[:\-–]\s*(.+)$/i],
   ['headline', /^(?:hero\s+headline|headline|below\s+hero\s+image)\s*[:\-–]\s*(.+)$/i],
   ['body', /^hero\s+body(?:\s+copy)?\s*[:\-–]\s*(.+)$/i],
 ];
+
+/** A subject or preview label alone on its line (the CDP form's "SUBJECT LINE", "PREVIEW TEXT"): its words are the
+ *  line right under it -- not one further down, which is the next field or heading when it's left empty. */
+const ALONE: [keyof CdpCopy, RegExp][] = [
+  ['subject', /^(?:e-?mail\s+)?(?:subject(?:\s+line)?|sl)\s*:?$/i],
+  ['preview', /^(?:e-?mail\s+)?(?:preview(?:\s+text)?|pre-?header(?:\s+text)?|ph)\s*:?$/i],
+];
+/** "SL: … Preview: …" on one line: cut before the preview's label. */
+const SECOND_LABEL = /\s+(?=(?:preview|pre-?header|ph)(?:\s+text)?\s*:)/i;
 
 /** Backcountry SKUs and style codes, with the words beside them where the
  *  brief gives some ("RAPMR03 – SOUL 102"). Upper case, or after "item #". */
@@ -261,10 +270,17 @@ export function readCdpBrief(text: string, title = ''): CdpBrief {
   // Later lines win: the dated updates sit below the fields they correct.
   const copy: CdpCopy = {};
   const slides: CdpSlide[] = [];
+  let alone: keyof CdpCopy | undefined;
   for (const raw of text.split('\n')) {
     const line = clean(raw).replace(/\*\*/g, '');
-    for (const [key, re] of COPY) {
-      const m = re.exec(line);
+    // The line under a label alone: its words, unless it's another label, a numbered heading or a label of its own.
+    if (alone) {
+      const v = !ALONE.some(([, re]) => re.test(line)) && !/^\d+[.)]\s/.test(line) && !/:$/.test(line) ? value(line) : undefined;
+      if (v) copy[alone] = v;
+    }
+    alone = ALONE.find(([, re]) => re.test(line))?.[0];
+    for (const piece of line.split(SECOND_LABEL)) for (const [key, re] of COPY) {
+      const m = re.exec(piece);
       const v = m && value(m[1]);
       if (v) copy[key] = v;
     }

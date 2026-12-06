@@ -144,8 +144,12 @@ export function FigmaText({ l, box, nudge, id, text, contract, layout }: { l: Fi
     const fitted = live.split('\n').map(line => boardFit(line, contract, l)).reduce((a, b) => b.fontSize < a.fontSize ? b : a);
     const fit = paragraph ? { ...fitted, fontSize: t.size } : fitted;
     const look = textLook(l, fit.fontSize, nudge, box.width);
-    return <div style={textBox(l, box)} {...nudgeOf(nudge)} data-role={contract.replace(/^lab\./, '')}>
-      {grained(l, layout, look, <Editable id={id} fit={fit.contract} style={{ ...look, pointerEvents: 'auto' }}>{text}</Editable>, live)}
+    // A paragraph in the email's content (not its nav, footer or subject band) is its body copy, named so in the Copy panel.
+    const body = paragraph && !['nav', 'footer', 'notes'].includes((band as { kind?: string } | null)?.kind ?? '');
+    return <div style={textBox(l, box)} {...nudgeOf(nudge)} data-role={body ? 'body' : contract.replace(/^lab\./, '')}>
+      {/* A paragraph is checked by its lines (the Copy panel's block measure: as many as the board's box has), not as one
+          line -- measured as one, the board's own two-line sentence read "Too long, would shrink to 47%". */}
+      {grained(l, layout, look, <Editable id={id} fit={paragraph ? undefined : fit.contract} style={{ ...look, pointerEvents: 'auto' }}>{text}</Editable>, live)}
     </div>;
   }
   const cuts = [...new Set([0, board.length, ...runs.flatMap(r => [r.from, r.to])])].sort((a, b) => a - b);

@@ -428,6 +428,13 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
     const typed = sheet.edits.text[f.id];
     return typed !== undefined && typed.trim().toLowerCase() !== f.text.trim().toLowerCase();
   };
+  // Listed in the panel and fitted by Claude when too long: those, every body copy paragraph (a brand's own board keeps
+  // its own -- still the campaign's copy), and any line that doesn't fit -- the board's own words untouched always fit
+  // (the measure below), so a line that doesn't is the brief's (a button's copy set from the brief, not typed) or typed.
+  // A problem is never left under More copy.
+  const cdp = sheet.templateId === 'cdp_campaigns';
+  const listed = (f: Fld) => mainLine(f) || (cdp && f.role === 'body') || (cdp && !!fits[f.id] && fits[f.id].status !== 'ok' && !!f.text.trim());
+  const fittable = listed;
   // A line's name: in CDP, what it is by its size (a board's layer names are its own campaign's words -- "Ciasma
   // goggles"); elsewhere its role, else its id.
   const nameFor = (f: Fld) => {
@@ -449,7 +456,11 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
       const out: Record<string, FieldFit> = {};
       for (const f of fields) {
         const el = stage.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(f.id)}"]`);
-        if (el) out[f.id] = measureField(el, el.innerText);
+        // A CDP line saying the board's own words (untouched, or written back as they were) is drawn as the design draws
+        // it: it fits (the panel's character estimate read the footer's own address as "Too long").
+        // (Its text as written, not innerText: a capitalised line reads "UP" there, the board's "Up".)
+        if (el) out[f.id] = sheet.templateId === 'cdp_campaigns' && (el.textContent ?? '').trim() === f.text.trim()
+          ? { status: 'ok', chars: f.text.length, ideal: 0, max: f.text.length, note: '' } : measureField(el, el.innerText);
       }
       setFits(out);
     }, 120);
@@ -464,11 +475,14 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
     // A line Claude fitted that still runs over as drawn (a character count is only an estimate of width): once more,
     // to a tighter count. Never a third time, never one the brief's original was put back on.
     const again = (f: Fld) => { const x = sheet.aiFit?.[f.id]; return !!x && !x.declined && (x.tries ?? 1) < 2 && (sheet.edits.text[f.id] ?? f.text) === x.text; };
-    const want = fields.filter(f => mainLine(f) && fits[f.id]?.status === 'wrap' && (!sheet.aiFit?.[f.id] || again(f)) && !asking.current.has(`${f.id}#${sheet.aiFit?.[f.id]?.tries ?? 0}`))
+    // A line Claude fitted that the fill has since written back as the brief's (an email's design changed): fitted again.
+    const back = (f: Fld) => { const x = sheet.aiFit?.[f.id]; return !!x && !x.declined && !x.written && (sheet.edits.text[f.id] ?? f.text) === x.from && x.from !== x.text; };
+    const key = (f: Fld) => `${f.id}#${sheet.aiFit?.[f.id]?.tries ?? 0}#${sheet.edits.text[f.id] ?? f.text}`;
+    const want = fields.filter(f => fittable(f) && fits[f.id]?.status === 'wrap' && (!sheet.aiFit?.[f.id] || again(f) || back(f)) && !asking.current.has(key(f)))
       .map(f => ({ f, v: sheet.edits.text[f.id] ?? f.text, second: again(f) }))
       .filter(({ v }) => v.trim() && !/[%$€£]|\b\d{1,2}\/\d{1,2}\b|\bcode\b|T&C|\bvalid\b|\boffer\b|\bterms\b/i.test(v));
     if (!want.length) return;
-    for (const { f } of want) asking.current.add(`${f.id}#${sheet.aiFit?.[f.id]?.tries ?? 0}`);
+    for (const { f } of want) asking.current.add(key(f));
     const role = (f: Fld) => { const n = nameFor(f); return n === 'Button' ? 'button' : n === 'Title' ? 'title' : 'line'; };
     void fetch('/ai/fit', { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ lines: want.map(({ f, v, second }) => ({ id: f.id, role: role(f), text: v, max: second ? Math.floor(fits[f.id].max * 0.85) : fits[f.id].max, brand: sheet.content?.brand })) }) })
@@ -480,10 +494,12 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           // Typed over while Claude was at it: the typing stands.
           if (!asked || (s.edits.text[l.id] ?? asked.f.text) !== asked.v) continue;
           const was = s.aiFit?.[l.id];
-          text[l.id] = l.text; aiFit[l.id] = { from: asked.second && was ? was.from : asked.v, text: l.text, reworded: l.reworded || !!was?.reworded, tries: (was?.tries ?? 0) + 1 };
+          // Fitted again from the brief's own words (written back by the fill): a first fit, its tries anew.
+          const anew = !!was && asked.v === was.from;
+          text[l.id] = l.text; aiFit[l.id] = { from: asked.second && was ? was.from : asked.v, text: l.text, reworded: l.reworded || (!anew && !!was?.reworded), tries: (anew ? 0 : was?.tries ?? 0) + 1 };
         }
         return { ...s, edits: { ...s.edits, text }, aiFit, updatedAt: new Date().toISOString() };
-      })).catch(() => { for (const { f } of want) asking.current.delete(`${f.id}#${sheet.aiFit?.[f.id]?.tries ?? 0}`); });
+      })).catch(() => { for (const { f } of want) asking.current.delete(key(f)); });
   }, [fits]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The side panels' widths, dragged by the bars between them, kept per browser.
@@ -612,10 +628,10 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
       <aside className="st-copy">
         <h3>Copy</h3>
         {/* The line clicked on the asset, found in the long list and shown here (More copy stays closed). */}
-        {pickedLine && !mainLine(pickedLine) && <div className="st-picked"><span className="st-quiet">Selected on the asset</span>
+        {pickedLine && !listed(pickedLine) && <div className="st-picked"><span className="st-quiet">Selected on the asset</span>
           <Field key={`picked-${pickedLine.id}`} f={pickedLine} fit={fits[pickedLine.id]} on name={nameFor(pickedLine)} sheet={sheet} setSheet={setSheet} /></div>}
-        {fields.filter(mainLine).map(f => <Field key={f.id} f={f} fit={fits[f.id]} on={f.id === api.selected} name={nameFor(f)} sheet={sheet} setSheet={setSheet} />)}
-        {!fields.some(mainLine) && <p className="st-quiet">Nothing from the brief on this one.</p>}
+        {fields.filter(listed).map(f => <Field key={f.id} f={f} fit={fits[f.id]} on={f.id === api.selected} name={nameFor(f)} sheet={sheet} setSheet={setSheet} />)}
+        {!fields.some(listed) && <p className="st-quiet">Nothing from the brief on this one.</p>}
         {/* Copy the brief supplies that no asset carries, for this kind of asset or the whole campaign: listed, never
             dropped quietly. Live: a line typed in anywhere leaves the list. */}
         {(() => {
@@ -628,8 +644,8 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
               <button type="button" className="st-link" onClick={() => void navigator.clipboard?.writeText(l.text)}>Copy</button></div>)}
           </div> : null;
         })()}
-        {fields.some(f => !mainLine(f)) && <details className="st-more"><summary>More copy (template)</summary>
-          {fields.filter(f => !mainLine(f)).map(f => <Field key={f.id} f={f} fit={fits[f.id]} name={nameFor(f)} sheet={sheet} setSheet={setSheet} />)}
+        {fields.some(f => !listed(f)) && <details className="st-more"><summary>More copy (template)</summary>
+          {fields.filter(f => !listed(f)).map(f => <Field key={f.id} f={f} fit={fits[f.id]} name={nameFor(f)} sheet={sheet} setSheet={setSheet} />)}
         </details>}
       </aside>
       <div className="st-split" onMouseDown={drag(0)} role="separator" aria-orientation="vertical" title="Drag to resize" />

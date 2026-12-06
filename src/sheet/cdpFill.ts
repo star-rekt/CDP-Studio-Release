@@ -16,7 +16,7 @@ import type { UserMedia } from '../model/userMedia';
 import { DESIGNS } from '../render/templates/cdp-campaigns/designs';
 import { readCdpBrief } from '../model/cdpBrief';
 import { PAID_SIZES, cplpIndex, cplpRoot, sharedRootOf } from '../render/templates/cdp-campaigns/cplpIds';
-import { cdpBriefEmail, cdpEmailFor, cdpOwnParts, cdpSectionOf, cdpDesign, isButtonField, isProductRow, isProductGrid } from '../render/templates/cdp-campaigns/sections';
+import { cdpBriefEmail, cdpEmailFor, cdpOwnParts, cdpSectionOf, cdpSections, cdpDesign, slotWants, isButtonField, isProductRow, isProductGrid } from '../render/templates/cdp-campaigns/sections';
 
 const BRANDS = /\b(poc|rossignol|patagonia|picture organic|cardiff|vallon|l\.?l\.? ?bean|the north face|arc'?teryx|smith|oakley|salomon)\b/i;
 
@@ -184,19 +184,33 @@ export function carryMain(assetId: string, from: EmailPart, to: EmailPart, assig
   if (!pick) return {};
   const out: Record<string, string> = { [`${at(to)}/${main.id}`]: pick.id };
   // Its other photo slots, and any slot as wide as the email (design 5's header draws a full-width cut-out over its
-  // photo): the brief's other lifestyle photos. A smaller product card in the header keeps the board's way.
+  // photo): the brief's other lifestyle photos. Its product cards (design 3's): the campaign's product shots, one each --
+  // none in the campaign, the board's way.
   const width = cdpDesign(to.design)?.size[0] ?? 1200;
   const more = files.filter(m => life(m) && m !== pick);
-  pictureSlots(to).slice(1).filter(sl => sl.wants === 'lifestyle' || sl.box[2] >= width * 0.8)
-    .forEach((sl, n) => { const m = more[n % Math.max(1, more.length)] ?? pick; out[`${at(to)}/${sl.id}`] = m.id; });
+  const shots = files.filter(m => (reads[m.id]?.kind ?? m.kind) === 'product' && !m.tags.includes('angle'));
+  let shot = 0;
+  pictureSlots(to).slice(1).forEach((sl, n) => {
+    if (slotWants(to.design, sl) === 'lifestyle' || sl.box[2] >= width * 0.8) out[`${at(to)}/${sl.id}`] = (more[n % Math.max(1, more.length)] ?? pick).id;
+    else if (slotWants(to.design, sl) === 'product' && shots.length) out[`${at(to)}/${sl.id}`] = shots[shot++ % shots.length].id;
+  });
   return out;
 }
 
-/** A CDP email section's picture slots, biggest first (a GIF's off-frame frames aside). */
+/** A CDP email section's picture slots, biggest first (a GIF's off-frame frames aside). A slot is the section's that
+ *  holds most of it: design 3's hero picture starts 24 px up in the nav, which by its top edge made it the nav's --
+ *  never filled, so the board's own product shot stayed as the hero. One far taller than that section (design 2's
+ *  backdrop, the whole email's height) stays with the section its top is in. */
 export function pictureSlots(p: EmailPart) {
   const s = cdpSectionOf(p), d = cdpDesign(p.design);
   if (!s) return [];
-  return (d?.slots ?? []).filter(sl => sl.kind === 'picture' && sl.box[1] >= s.top - 1 && sl.box[1] < s.top + s.height)
+  const all = cdpSections(p.design);
+  const home = (box: number[]) => {
+    const overlap = (x: { top: number; height: number }) => Math.max(0, Math.min(box[1] + box[3], x.top + x.height) - Math.max(box[1], x.top));
+    const most = all.reduce((a, b) => overlap(b) > overlap(a) ? b : a, all[0]);
+    return box[3] <= most.height * 1.5 ? most : all.find(x => box[1] >= x.top - 1 && box[1] < x.top + x.height);
+  };
+  return (d?.slots ?? []).filter(sl => sl.kind === 'picture' && home(sl.box) === s)
     .filter(sl => sl.box[0] >= -1 && sl.box[0] < (d?.size[0] ?? 1200))
     .sort((x, y) => y.box[2] * y.box[3] - x.box[2] * x.box[3]);
 }
@@ -464,7 +478,20 @@ export function cdpFill(sheet: Sheet, content: Content, reads: Record<string, Fi
         const mine = [...fromPlan, ...own.filter(m => !fromPlan.includes(m))];
         if (prod && !mine.length) notes.push(`${prod.name}: no picture of it among the brief's files -- its section keeps the board's`);
         slots.forEach((sl, i) => { const m = mine[i % Math.max(1, mine.length)]; if (m) assign[`${id}/${sl.id}`] = m.id; });
-      } else if (['hero', 'section', 'cta', 'copy'].includes(s.kind)) {
+      } else if (s.kind === 'hero') {
+        // The header: its biggest picture a lifestyle photo, the plan's header (never a product shot as the header, the user,
+        // 2026-12-02); its other slots as each wants (the Figma slot map, or a designer's call, slotWants) -- a photo slot
+        // the brief's other lifestyle photos, a product slot (design 3's product cards) the brief's products' own shots,
+        // one product after another, else a photo -- never the board's own picture left in.
+        const shape = (w: number, h: number) => w / h > 1.2 ? 'landscape' : w / h < 0.85 ? 'portrait' : 'square';
+        const ofProducts = content.products.map(x => productFiles(x, files, reads, []).find(m => kind(m) === 'product')).filter((m): m is UserMedia => !!m);
+        let lifeSlots = 0, productSlots = 0;
+        slots.forEach(sl => {
+          const m = sl !== slots[0] && slotWants(p.design, sl) === 'product' && ofProducts.length ? ofProducts[productSlots++ % ofProducts.length]
+            : (lifeSlots++ === 0 ? planned(plan?.email.header, 'lifestyle') : undefined) ?? pickLife(shape(sl.box[2], sl.box[3]));
+          if (m) assign[`${id}/${sl.id}`] = m.id;
+        });
+      } else if (['section', 'cta', 'copy'].includes(s.kind)) {
         const shape = (w: number, h: number) => w / h > 1.2 ? 'landscape' : w / h < 0.85 ? 'portrait' : 'square';
         slots.slice(0, 1).forEach(sl => {
           const want = shape(sl.box[2], sl.box[3]);

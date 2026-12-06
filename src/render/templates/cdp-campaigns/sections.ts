@@ -48,6 +48,13 @@ export const cdpOwnParts = (design: string): EmailPart[] => {
 
 /** Looks not offered in the Sections list: the other navs, and the intros (empty options there,
  *  the user, 2026-11-11 -- a theme brief still adds its intro). */
+/** What a picture slot takes, where a designer's call overrides the Figma slot map's (designs.ts `wants`): design 3's
+ *  header shows a lifestyle photo behind and two product cards over it (the user, 2026-12-06). */
+const WANTS: Record<string, Record<string, 'lifestyle' | 'product'>> = {
+  'design-3': { 'hero/background/photo': 'lifestyle', 'hero-full-price-1/photo': 'product', 'hero-full-price-1/photo-2': 'product' },
+};
+export const slotWants = (design: string, slot: { id: string; wants?: string }) => WANTS[design]?.[slot.id] ?? slot.wants;
+
 export const cdpHiddenLook = (s: { kind: string; look: string }) =>
   (s.kind === 'nav' && s.look !== navDonor()?.look) || ['intro', 'intro-badge'].includes(s.look) || RETIRED_LOOKS.has(s.look);
 

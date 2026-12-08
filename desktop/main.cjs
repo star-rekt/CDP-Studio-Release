@@ -136,6 +136,17 @@ function openStudio() {
   studio.webContents.on('will-navigate', (event, target) => {
     if (!target.startsWith(origin + '/')) event.preventDefault();
   });
+  // A page that crashes (out of memory, say) leaves a white window and runs no code of its own to say why: written to
+  // the app's error log (as the page's own errors are, src/studio/Guard.tsx) and the page reloaded -- campaigns are
+  // saved as they're edited.
+  studio.webContents.on('render-process-gone', (_event, details) => {
+    try {
+      const dir = join(process.env.SAC_STUDIO_DATA_DIR || app.getPath('userData'), 'logs');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.appendFileSync(join(dir, 'app-errors.log'), `${new Date().toISOString()} [window] page process gone: ${details.reason} (exit ${details.exitCode})\n\n`);
+    } catch { /* the reload matters more than the log */ }
+    if (details.reason !== 'clean-exit' && studio && !studio.isDestroyed()) studio.reload();
+  });
   studio.loadURL(origin);
 }
 

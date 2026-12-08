@@ -1,6 +1,6 @@
 // server/index.ts
 import { createServer as createServer2 } from "node:http";
-import { readFile as readFile19, writeFile as writeFile16, rm as rm7, mkdtemp as mkdtemp5 } from "node:fs/promises";
+import { readFile as readFile19, writeFile as writeFile16, rm as rm7, mkdtemp as mkdtemp5, mkdir as mkdir16, appendFile } from "node:fs/promises";
 import { createWriteStream as createWriteStream4 } from "node:fs";
 import { pipeline as pipeline2 } from "node:stream/promises";
 import { tmpdir as tmpdir9 } from "node:os";
@@ -4565,6 +4565,18 @@ var server = createServer2(async (req, res) => {
       const hash = url.pathname.slice("/api/photo-analysis/".length);
       if (!/^[a-f0-9]{64}$/.test(hash)) return send(400, { error: "invalid photo hash" });
       await put2(hash, JSON.parse(await body(req)));
+      return send(200, { ok: true });
+    }
+    if (url.pathname === "/api/log" && req.method === "POST") {
+      const x2 = JSON.parse(await body(req, 5e4));
+      const line = `${(/* @__PURE__ */ new Date()).toISOString()} [${String(x2.where ?? "")}] session ${String(x2.session ?? "")}
+${String(x2.message ?? "")}
+${String(x2.stack ?? "")}${x2.extra ? `
+components:${String(x2.extra)}` : ""}
+
+`;
+      await mkdir16(join29(DATA, "logs"), { recursive: true });
+      await appendFile(join29(DATA, "logs", "app-errors.log"), line);
       return send(200, { ok: true });
     }
     if (url.pathname === "/api/sessions" && req.method === "GET")

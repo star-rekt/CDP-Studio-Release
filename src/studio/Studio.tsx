@@ -4,6 +4,7 @@
  *     its customisation on the right; each asset confirmed (a change since
  *     asks for it again);
  *  3. Export -- once everything is confirmed, to Figma or as PNGs. */
+import { Guard } from './Guard';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FigmaTokenDialog, TOKEN_SKIPPED } from '../session/Dialogs';
 import { fontCheck, type FontReport } from '../fonts';
@@ -332,8 +333,8 @@ function Campaigns() {
         <button className="st-primary" disabled={!!exporting} onClick={() => out('figma')}>{exporting === 'figma' ? 'Exporting…' : 'Export to Figma'}</button>
         <button className="st-go" disabled={!!exporting} onClick={() => out('png')}>{exporting === 'png' ? 'Rendering…' : 'Download PNGs'}</button>
       </section>}
-       {open && template && outlook && <Build key={fine ? 'fine' : open} format={open} formats={formats} fine={fine} sheet={sheet} setSheet={setSheet}
-        template={template} outlook={outlook} selected={selected} onClose={() => { setOpen(null); setFine(false); select(null); }} />}
+       {open && template && outlook && <Guard where={fine ? 'fine-tune' : `build ${open}`}><Build key={fine ? 'fine' : open} format={open} formats={formats} fine={fine} sheet={sheet} setSheet={setSheet}
+        template={template} outlook={outlook} selected={selected} onClose={() => { setOpen(null); setFine(false); select(null); }} /></Guard>}
     </main>
   </Ctx.Provider>;
 }
@@ -740,7 +741,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
             </header>
             <div className="col st-canvas" style={{ width: x.size[0] * kx }}>
               <div ref={j === i ? stage : undefined} className="scaler" style={{ '--z': kx, width: x.size[0] } as React.CSSProperties}>
-                <BriefFiles.Provider value={briefFiles}><One asset={x} doc={doc} template={template} outlook={outlook} /></BriefFiles.Provider>
+                <Guard where={`fine-tune asset ${x.id}`} small><BriefFiles.Provider value={briefFiles}><One asset={x} doc={doc} template={template} outlook={outlook} /></BriefFiles.Provider></Guard>
               </div>
               {grid > 0 && <div className="st-grid" aria-hidden style={{ backgroundSize: `${x.size[0] / grid * kx}px ${x.size[0] / grid * kx}px` }} />}
               <Marquee active={boxSelect} />

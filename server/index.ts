@@ -44,14 +44,14 @@
  *    PUT    /api/photo-analysis/:hash  keep one (worked out in the studio)
  */
 import { createServer } from 'node:http';
-import { readFile, writeFile, rm, mkdtemp } from 'node:fs/promises';
+import { readFile, writeFile, rm, mkdtemp, mkdir, appendFile } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { join, normalize, relative, isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
-import { UI, PUBLIC } from './paths.ts';
+import { UI, PUBLIC, DATA } from './paths.ts';
 import { ask, firstJson } from './claude.ts';
 import { understand, correct, type FileIn } from './understand.ts';
 import { conceptsFor, contentCached, type TemplateIn } from './concepts.ts';
@@ -562,6 +562,13 @@ const server = createServer(async (req, res) => {
       return send(200, { ok: true });
     }
 
+    // The page's errors, appended to <data>/logs/app-errors.log (src/studio/Guard.tsx): what broke, where, in which campaign.
+    if (url.pathname === '/api/log' && req.method === 'POST') {
+      const x = JSON.parse(await body(req, 50_000)) as Record<string, unknown>;
+      const line = `${new Date().toISOString()} [${String(x.where ?? '')}] session ${String(x.session ?? '')}\n${String(x.message ?? '')}\n${String(x.stack ?? '')}${x.extra ? `\ncomponents:${String(x.extra)}` : ''}\n\n`;
+      await mkdir(join(DATA, 'logs'), { recursive: true }); await appendFile(join(DATA, 'logs', 'app-errors.log'), line);
+      return send(200, { ok: true });
+    }
     if (url.pathname === '/api/sessions' && req.method === 'GET')
       return send(200, { sessions: await sessions.list() });
 

@@ -26,7 +26,24 @@
    "x": 878,
    "y": 168,
    "w": 879,
-   "h": 320.67
+   "h": 320.67,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 50,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "1:4468": {
    "name": "Logo + Text + CTA",
@@ -36,7 +53,24 @@
    "x": 878,
    "y": 168,
    "w": 879,
-   "h": 320.67
+   "h": 320.67,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 50,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "1:4469": {
    "name": "Logo + Text",
@@ -46,7 +80,24 @@
    "x": 878,
    "y": 168,
    "w": 879,
-   "h": 187
+   "h": 187,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 20,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "1:4470": {
    "name": "Logo",
@@ -64,7 +115,23 @@
      "color": "#FFFFFF"
     }
    ],
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "I1:4470;1:4476": {
    "name": "Rectangle",
@@ -129,7 +196,23 @@
    "x": 1245.5,
    "y": 168,
    "w": 145,
-   "h": 60
+   "h": 60,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "I1:4470;1:4480;4322:37759": {
    "name": "Picture Organic/Black",
@@ -176,6 +259,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "1:4472": {
@@ -205,6 +291,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "1:4473": {
@@ -262,6 +351,10 @@
     "valign": "TOP",
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "1:4474": {

@@ -27,6 +27,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { api } from '../server/figmaGallery.ts';
 import type { FigmaLayout, FigmaLayer } from '../src/render/figma/layout.ts';
+import { flowOf, itemOf, type FlowNode } from '../src/render/figma/flowOf.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const OUT = process.env.FIGMA_PULL_OUT ?? join(ROOT, 'src/data/figma');
@@ -51,7 +52,7 @@ type Node = {
   fillGeometry?: { path: string; windingRule?: string; overrideID?: number }[]; strokeGeometry?: { path: string }[];
   fillOverrideTable?: Record<string, { fills?: Paint[] } | null>;
   strokes?: Paint[]; strokeWeight?: number; strokeAlign?: string; clipsContent?: boolean;
-};
+} & FlowNode;
 
 /** Characters Figma styles differently from the rest of their run (a
  *  tightened space, say), as [from, to) ranges with what changes. */
@@ -200,7 +201,7 @@ function compile(frame: Node, file: string): FigmaLayout {
   // FULL: a mirrored node (its transform's determinant below 0) is reported
   // as turned 180° -- a flip, not a turn: its own turn is that less 180°, and
   // `mirror` is whether it's mirrored on the page (an odd count of flips round it).
-  const walk = (n: Node, parent: string | null, shown: boolean, turn = 0, mirrored = false) => {
+  const walk = (n: Node, parent: string | null, shown: boolean, turn = 0, mirrored = false, up: Node | null = null) => {
     const b = n.absoluteBoundingBox;
     const visible = shown && n.visible !== false;
     const m = n.relativeTransform, flip = FULL && !!m && m[0][0] * m[1][1] - m[0][1] * m[1][0] < 0;
@@ -223,6 +224,9 @@ function compile(frame: Node, file: string): FigmaLayout {
         ...effectsOf(n),
         ...shapeOf(n),
         ...(n.cornerRadius ? { radius: r2(n.cornerRadius) } : null),
+        // Its auto layout, and how it sits in its parent's (the renderer lays these out in flow).
+        ...(flowOf(n) ? { flow: flowOf(n) } : null),
+        ...(itemOf(n, up) ? { item: itemOf(n, up) } : null),
         // A custom (plugin) effect -- repeated offset lines, say -- only Figma
         // can draw: the layer is saved as Figma's render of it, over the box
         // it covers (its render bounds: stroke and effect included).
@@ -245,12 +249,12 @@ function compile(frame: Node, file: string): FigmaLayout {
     // A frame compiled on its own keeps the turn it has on the board (an
     // email's hero section turned 180° with its contents turned back): its
     // contents' turns are counted from it, as they are in the whole email.
-    for (const c of n.children ?? []) walk(c, n === frame ? null : n.id, visible, absolute, mirror);
+    for (const c of n.children ?? []) walk(c, n === frame ? null : n.id, visible, absolute, mirror, n);
   };
   walk(frame, null, true);
   return { source: { file, node: frame.id, name: frame.name }, size: [r2(origin.width), r2(origin.height)],
     frame: { ...(hex(frame.fills?.find(f => f.type === 'SOLID')) ? { fill: hex(frame.fills!.find(f => f.type === 'SOLID')) } : null), ...imageOf(frame),
-      ...paintsOf(frame) },
+      ...paintsOf(frame), ...(flowOf(frame) ? { flow: flowOf(frame) } : null) },
     layers };
 }
 

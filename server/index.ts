@@ -75,6 +75,9 @@ import { checkProducts, fetchProducts, type Wanted } from './catalogue.ts';
 import { fitLines, type FitLine } from './fitCopy.ts';
 import { paidCopy } from './paidCopy.ts';
 import { strToU8, zipSync } from 'fflate';
+import { understandCampaign, type CampaignIn, type Campaign } from './campaign.ts';
+import { composeCampaign } from './compose.ts';
+import type { Composition } from '../src/sheet/compose.ts';
 import { planCampaign, type PlanIn } from './planCampaign.ts';
 import { saveToken, type TokenKind } from './tokens.ts';
 import { readBytes, sendStored, storeFile, storedFile, storedName } from './gif/files.ts';
@@ -605,6 +608,21 @@ const server = createServer(async (req, res) => {
       return send(200, await saveToken(kind, String(value ?? '')));
     }
     // Which picture goes where (a classifier's ids, cached by its inputs).
+    // The campaign understood (layer 1, campaign.ts): one call per brief and its files, kept.
+    if (url.pathname === '/ai/campaign' && req.method === 'POST') {
+      const x = JSON.parse(await body(req)) as CampaignIn;
+      if (!x?.brief || !Array.isArray(x.files)) return send(400, { error: 'no brief or files' });
+      const r = await understandCampaign(x);
+      return r.campaign ? send(200, r) : send(502, r);
+    }
+    // The campaign composed (compose.ts): one call for its emails and every other asset, kept; once more with what the
+    // app's check found wrong.
+    if (url.pathname === '/ai/compose' && req.method === 'POST') {
+      const x = JSON.parse(await body(req)) as { campaign: Campaign; styles: string; rules: string[]; assets: string; fix?: { previous: Composition; problems: string[] } };
+      if (!x?.campaign || !x.styles) return send(400, { error: 'no campaign or styles' });
+      const r = await composeCampaign(x.campaign, x.styles, x.rules ?? [], x.fix, x.assets ?? '');
+      return r.composition ? send(200, r) : send(502, r);
+    }
     if (url.pathname === '/ai/plan' && req.method === 'POST') {
       const x = JSON.parse(await body(req)) as PlanIn;
       if (!Array.isArray(x?.files)) return send(400, { error: 'no files' });
@@ -644,7 +662,7 @@ const server = createServer(async (req, res) => {
       if (!text?.trim()) return send(400, { error: 'no brief text' });
       // No tools at all: a brief is untrusted text and this call cannot act on
       // anything it says even if it asks to.
-      const r = await ask(PARSE(text), '');
+      const r = await ask(PARSE(text), '', 3);
       if (!r.ok) return send(502, { error: r.error, ms: r.ms });
       const parse = firstJson(r.text);
       return parse

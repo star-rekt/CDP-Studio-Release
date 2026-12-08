@@ -7,6 +7,7 @@
 import { useMemo, useState } from 'react';
 import { useEdits } from '../edit/store';
 import { cdpGroupOf, cdpSectionOf, isButtonField, isProductRow } from '../render/templates/cdp-campaigns/sections';
+import { describeSection, ROLE_NAMES } from '../render/templates/cdp-campaigns/understand';
 import { fit, carryMain, carryPictures, pictureSlots, productFiles, rowProduct } from '../sheet/cdpFill';
 import type { Content } from '../model/briefContent';
 import type { EmailPart, FileRead, SheetAsset } from '../sheet/types';
@@ -73,8 +74,16 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
     const big = cdp?.texts?.filter(t => t.role !== 'cta' && !isButtonField(t.field) && (t.size ?? 0) >= 40).sort((x, y) => (y.size ?? 0) - (x.size ?? 0))[0];
     const title = big && (api.edits.text[`${p.key ? `${asset.id}~${p.key}` : asset.id}/${big.field}`] ?? big.chars);
     const label = title?.trim() ? title.trim().replace(/\s+/g, ' ') : now?.trim() ? now.trim().replace(/\s+/g, ' ') : s.label;
-    return templateId === 'cdp_campaigns' ? `${groupName(partGroup(p))}${label ? ` · ${label}` : ''}` : sectionName({ ...s, label });
+    if (templateId !== 'cdp_campaigns') return sectionName({ ...s, label });
+    // CDP: what the section is (understand.ts, read off its structure), then the headline the brief gave it -- never the
+    // board's own words ("Tapered Directional Twin" was a callout of another campaign's snowboard); no headline of the
+    // brief's yet, what it holds.
+    const what = describeSection(p);
+    const own = big && what.holds.includes('headline') && api.edits.text[`${p.key ? `${asset.id}~${p.key}` : asset.id}/${big.field}`]?.trim();
+    return own ? `${ROLE_NAMES[what.role]} · ${own.replace(/\s+/g, ' ')}` : what.name;
   };
+  // A style, by what it holds (the Style and Add lists).
+  const styleName = (x: { design: string; section: number }) => templateId === 'cdp_campaigns' ? describeSection({ ...x, key: '' }).name : '';
   const [dragged, setDragged] = useState<number | null>(null);
   // The email's own design's section keeps the email's edits; any other, or a
   // second copy of one, gets a key of its own.
@@ -194,7 +203,8 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
             <span className="st-grip" aria-hidden>⋮⋮</span>
             <input type="checkbox" checked={!p.off} title={p.off ? 'Show' : 'Hide'}
               onChange={() => set(parts.map((x, j) => j === i ? { ...x, off: x.off ? undefined : true } : x))} />
-            <button className="st-sec-name" onClick={() => { setOpen(open === i ? null : i); if (!p.off) show(i, topOf(parts, i)); }} title={nameOf(p, s)}>
+            <button className="st-sec-name" onClick={() => { setOpen(open === i ? null : i); if (!p.off) show(i, topOf(parts, i)); }}
+              title={templateId === 'cdp_campaigns' ? describeSection(p).name : nameOf(p, s)}>
               {nameOf(p, s)}
             </button>
           </div>
@@ -202,7 +212,7 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
             {STYLES.filter(x => x.group === partGroup(p)).length > 1
               ? <select value={ref(styleOf(p) ?? p)} onChange={e => restyle(i, e.target.value)} aria-label="Style">
                 {STYLES.filter(x => x.group === partGroup(p)).map(x =>
-                  <option key={ref(x)} value={ref(x)}>Style {x.style}{x.pictures ? ' · pictures only' : ''}</option>)}
+                  <option key={ref(x)} value={ref(x)}>Style {x.style}{templateId === 'cdp_campaigns' ? ` · ${describeSection({ ...x, key: '' }).holds.join(', ')}` : x.pictures ? ' · pictures only' : ''}</option>)}
               </select> : <span />}
             <button className="st-link" onClick={() => { set(parts.filter((_, j) => j !== i)); setOpen(null); }}>Remove</button>
           </div>}
@@ -215,7 +225,7 @@ export function Sections({ templateId, asset, design, brief, content, setParts, 
         {GROUPS.map(g =>
           <optgroup key={g} label={groupName(g)}>
             {STYLES.filter(x => x.group === g).map(x =>
-              <option key={ref(x)} value={ref(x)}>{STYLES.filter(y => y.group === g).length > 1 ? `${groupName(g)} · Style ${x.style}` : groupName(g)}</option>)}
+              <option key={ref(x)} value={ref(x)}>{templateId === 'cdp_campaigns' ? styleName(x) : STYLES.filter(y => y.group === g).length > 1 ? `${groupName(g)} · Style ${x.style}` : groupName(g)}</option>)}
           </optgroup>)}
       </select>
       {asset.parts && <button className="st-link" onClick={() => { setParts(undefined); setOpen(null); }}>Reset to design</button>}

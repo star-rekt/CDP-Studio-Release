@@ -31,7 +31,7 @@ export function One(props: Props) {
   const texts = props.asset.custom ? [] : api.edits.customText?.[props.asset.id] ?? [];
   const files = useContext(BriefFiles);
   // The brief's files dealt into the slots (briefFeed).
-  const feed = useMemo(() => files?.files.length ? briefFeed(api.library, files.files, files.order, props.asset.id, files.reads, files.assign, files.photoOrder) : null,
+  const feed = useMemo(() => files?.files.length ? briefFeed(api.library, files.files, files.order, props.asset.id, files.reads, files.assign, files.photoOrder, files.gifAssign) : null,
     [files, api.library, props.asset.id]);
   const base = <FeedCtx.Provider value={feed}><SuggestedImage.Provider value={matchImage(props.asset, api.library)}>
     <OneBase {...props} />

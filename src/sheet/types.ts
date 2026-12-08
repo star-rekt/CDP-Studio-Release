@@ -93,6 +93,28 @@ export type Sheet = {
   /** What each of the campaign's files is (the file reader's), and the fill's picture for a slot (slot id -> file id). */
   reads?: Record<string, FileRead>;
   assign?: Record<string, string>;
+  /** The CDP fill's GIF frames for a GIF slot (understand.ts gifSlotsOf), by slot id: what the slot animates until a
+   *  designer makes its GIF their own or sets it back to a picture. */
+  gifAssign?: Record<string, string[]>;
+  /** The campaign understood (server/campaign.ts) and composed (compose.ts): its emails' stories and every asset's
+   *  content, laid out into whatever design is picked -- no call after Create. */
+  layout?: { campaign: import('../../server/campaign').Campaign;
+    /** The email as a story (compose.ts): its blocks, their content, the style each is shown in. */
+    composition?: import('./compose').Composition;
+    /** Words typed by hand into a block, by role: they follow the block through restyles. */
+    overrides?: Record<string, Record<string, string>>;
+    /** Each text slot's brief's own words, where Claude's version is shown (the Copy panel's "Brief's original"). */
+    briefText?: Record<string, string>;
+    /** Pictures picked, cropped or made into a GIF by hand, by block (or asset) -- photos and product pictures in their
+     *  order: they follow it into any style (compose.ts). */
+    hand?: Record<string, { life: (HandPic | null)[]; product: (HandPic | null)[] }>;
+    /** The document's file numbers' media ids (#n is fileIds[n]), as the campaign was read. */
+    fileIds?: string[];
+    /** Blocks the designer removed from an email (by block, as `hand` is keyed): never put back by a restyle. */
+    removed?: string[] };
+  /** A CDP email's picture edits for a design it was changed away from (`<asset>@<design>`): back when it's picked
+   *  again (cdpFill.ts `carryDesignPictures`). */
+  designStash?: Record<string, { pic: Record<string, import('../edit/store').Pic>; gif: Record<string, import('../gif/recipe').GifRecipe> }>;
   /** The order the feed deals lifestyle photos in: those the fill didn't place first (so the email's hero isn't every social's). */
   photoOrder?: string[];
   /** The brief's copy by role, as read at Create (briefContent.ts): what a design change refills the new design from. */
@@ -101,7 +123,11 @@ export type Sheet = {
   aiPlan?: { email: { header: string; rows: string[][]; grid: boolean }; social: string; story: string[]; lp: string; plp: string; billboard: string };
   /** Lines Claude fitted to their contract (Copy panel): the words before, Claude's, whether it reworded, and whether
    *  the brief's original was put back (then it's never fitted again). */
+  /** What the first pass wrote in each text slot (cdpFill): what Restore goes back to. */
+  fillText?: Record<string, string>;
   aiFit?: Record<string, { from: string; text: string; reworded?: boolean; declined?: boolean; tries?: number;
+    /** The design it was fitted for (a slot of the same name in another design is another box). */
+    design?: string;
     /** Written by Claude from the brief (an asset the brief gives no copy of its own): `from` is empty. */
     written?: boolean }>;
   /** Copy the brief supplies that the fill placed in no asset: listed in the Copy panel of the asset it's for (every
@@ -159,4 +185,11 @@ export const assetId = (format: string, scope: Scope, variant: string) =>
 /** What one of the brief's files is, as Claude read it (server/understand.ts). */
 export type FileKind = 'lifestyle' | 'product' | 'logo' | 'finished' | 'reference' | 'texture';
 export type FileRead = { id: string; kind: FileKind; product?: string; variant?: string; tone?: 'white' | 'black' | 'colour';
-  bakedText?: boolean; orientation?: 'portrait' | 'landscape' | 'square'; about?: string };
+  bakedText?: boolean; orientation?: 'portrait' | 'landscape' | 'square'; about?: string;
+  /** What kind of product (server/understand.ts): a plain plural noun, one per family of products. */
+  type?: string;
+  /** The whole product, another angle of it, a close-up, or in use. */
+  view?: 'whole' | 'angle' | 'detail' | 'in-use' | '' };
+
+/** A picture done by hand, carried with its block (compose.ts). */
+export type HandPic = { pic?: import('../edit/store').Pic; gif?: import('../gif/recipe').GifRecipe };

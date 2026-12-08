@@ -19,8 +19,10 @@ once from its manifest.
 1. In `CDP-Studio`: everything committed, `npm run check` passes, then `npm run build:desktop`.
 2. Sync to the mirror's working clone (`~/BC-Workspaces/CDP-Studio-Release`): copy every file the source tracks that
    differs or is new, delete files the source deleted, and `rsync -a --delete` the three build folders. Never copied:
-   `dev/`, `data/`, `.env`, the mirror's own `.gitignore`, and the template lab.
-3. Check: every source-tracked file matches the mirror.
+   `dev/`, `data/`, `.env`, the mirror's own `.gitignore`, the template lab, and the figma-model lab's captures
+   (`public/figma-model/`, and `dist/figma-model/` the build copies from it: 1.4 GB read only by the dev page
+   `ModelPage`, never by the app).
+3. Check: every source-tracked file matches the mirror (but those never copied).
 4. Commit and push the mirror (`main`). The push is run by hand (the agent's auto mode blocks pushes to a public
    repo); keep the command on one line.
 5. Then push the source branch. Order: mirror first, then source.

@@ -15,13 +15,14 @@ import { PHOTOS } from '../model/media';
 import { galleryPhotos } from '../model/boardPhotos';
 import { cutOut, pending } from './cutout';
 import { Thumb } from './Thumb';
-import { FeedCtx } from './feed';
+import { FeedCtx, fedGifs } from './feed';
 import { canvasZoom } from './Editable';
 import { SMART_PLACEMENT, PLACEMENT_VERSION } from '../model/autoFrame';
 import { autoPlace, copyIdsFor, srcKey } from './autoPlace';
 import { GifStack } from '../gif/GifStack';
 import { GifPanel } from '../gif/GifPanel';
 import { startGif } from '../gif/looks';
+import type { GifRecipe } from '../gif/recipe';
 
 const byId = new Map(ZONE_LIST.map(z => [z.id, z]));
 export const SuggestedImage = createContext<string | undefined>(undefined);
@@ -54,8 +55,9 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   focus?: { x: number; y: number };
 }) {
   const api = useEdits();
-  // A slot the board fills with a cut-out (a transparent PNG product). Nothing put in it is cut out by itself: Remove
-  // background is the designer's switch (the panel), never automatic.
+  // A slot the board fills with a cut-out (a transparent PNG product). The first pass's product shot in it is cut out
+  // too (the user, 2026-12-07: a cut-out slot's SKU image "BG removed" by default); anything placed by hand is shown as
+  // it is until Remove background (the panel).
   const cutoutSlot = !!initialSrc && /\.png(\?|$)/i.test(initialSrc);
   const suggestion = useContext(SuggestedImage);
   const p = { ...picOf(api.edits, id), ...(api.edits.pic[id] ? {} : focus ?? {}) };
@@ -73,9 +75,10 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   const strip = sw > 0 && sh > 0 && Math.max(sw / sh, sh / sw) > 6;
   const fedProduct = !strip && (cutoutSlot || /\/product\//.test(id)) ? feed?.product(id) : undefined;
   const fedPhoto = !fedProduct && primary && !strip ? feed?.photo(id) : undefined;
-  // Nothing is cut out of its background unless someone asks (the panel's Remove background): a fed product shows as
-  // shot, whole. (Kept for a slot that opts in; none does by default.)
-  const shot: string | undefined = undefined;
+  // The first pass's product shot in a cut-out slot: cut out of its background (the local remover, kept by its source so
+  // it's made once); shown as shot until it's ready, and as shot where it can't be cut.
+  // (A product shot only: a lifestyle photo the fill put in a slot the board draws as a PNG -- a background -- stays whole.)
+  const shot: string | undefined = fedProduct && cutoutSlot && (feed?.isProduct?.(fedProduct) ?? false) ? fedProduct : undefined;
   const [fedCut, setFedCut] = useState<{ from: string; url: string } | null>(null);
   useEffect(() => {
     if (!shot) return;
@@ -286,7 +289,25 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   };
 
   const filter = `brightness(${p.brightness}) contrast(${p.contrast}) saturate(${p.saturate})`;
-  const gif = api.edits.gif?.[id];
+  // Its GIF: the designer's own, else the one the fill made for a GIF slot (feed) -- unless the designer set the slot
+  // back to a picture (an empty GIF of their own: "Image").
+  const fedRaw = feed?.gif?.(id);
+  // In a cut-out slot, its frames cut out as the still would be (the recipe's Remove background), once each is ready.
+  const [fedGifCut, setFedGifCut] = useState<{ from: GifRecipe; gif: GifRecipe } | null>(null);
+  useEffect(() => {
+    // (Product shots only, as a still's.)
+    if (!fedRaw || !cutoutSlot || !fedRaw.images.every(im => feed?.isProduct?.(im.src) ?? false)) return;
+    let live = true;
+    void Promise.all(fedRaw.images.map(im => im.kind ? Promise.resolve(im)
+      // A cut-out frame sits whole on what's behind the slot, as the slot's still would -- not on the look's card.
+      : cutOut(im.src).then(c => c !== im.src ? { ...im, src: c, source: im.src, background: 'cutout' as const, bgColor: undefined, fit: 'contain' as const, scale: 1, shadow: 'none' as const } : im)))
+      .then(images => { if (live) setFedGifCut({ from: fedRaw, gif: { ...fedRaw, images, cutOut: true } }); });
+    return () => { live = false; };
+  }, [fedRaw, cutoutSlot]);
+  const fedGif = fedRaw && cutoutSlot && fedGifCut?.from === fedRaw ? fedGifCut.gif : fedRaw;
+  if (fedGif) fedGifs.set(id, fedGif); else fedGifs.delete(id);
+  const ownGif = api.edits.gif?.[id];
+  const gif = ownGif && !ownGif.images.length && ownGif.as !== 'video' ? undefined : ownGif ?? fedGif;
   // The slot's own box, moved (Alt-drag, or the panel) and sized from its top left: a bigger box
   // is a bigger frame the picture (a GIF, a video) re-fits, not the same crop enlarged.
   // Its handles (free transform) change its width and height apart: `<slot>/boxsize`.
@@ -323,7 +344,10 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   // (a Video with no clip yet shows the photo until one is added).
   if (gif?.images.length) return <div ref={box} data-id={id} data-slot={slot ? '' : undefined} data-gif=""
     className={'pic' + (on ? ' on' : '') + (api.selected === id ? ' picked' : '')}
-    style={{ pointerEvents: 'auto', ...style, ...boxed, ...unfaded }} onMouseDown={e => { if (!on) return; if (e.altKey) moveBox(e); else api.select(id); }}
+    // The fill's GIF of product shots in a cut-out slot is blended as a still product shot there is (multiply): their
+    // studio white melts away and the words the board sets under the cut-out still show.
+    style={{ pointerEvents: 'auto', ...style, ...boxed, ...unfaded, ...(cutoutSlot && gif === fedRaw ? { mixBlendMode: 'multiply' as const } : null) }}
+    onMouseDown={e => { if (!on) return; if (e.altKey) moveBox(e); else api.select(id); }}
     title={on ? 'GIF · click to edit · Alt-drag to move it' : undefined}>
     <GifStack slot={id} gif={gif} editing={on && api.selected === id} onChange={g => api.setGif(id, g)} />
     {handles}
@@ -403,16 +427,22 @@ export function PicturePanel({ id }: { id: string }) {
                ...(k === 'scale' || k === 'x' || k === 'y' ? { auto: false } : null) } as Partial<Pic>)} />
     </label>
   );
-  const gif = api.edits.gif?.[id];
+  // The fill's GIF for the slot, as the slot last drew it (the panel is drawn apart from the asset), unless set back to a
+  // picture by hand (an empty GIF of the designer's own).
+  const fedGif = fedGifs.get(id);
+  const own = api.edits.gif?.[id], pictureByHand = !!own && !own.images.length && own.as !== 'video';
+  const gif = pictureByHand ? undefined : own ?? fedGif;
   // Image, GIF or (socials only: an asset's id starts with its format) Video. A GIF starts
   // from the photo the slot shows now; a Video from a clip uploaded or dropped.
   // (A paid size's photo goes by its set's shared id, `paid/...`, cplpIds.ts.)
   const social = /^paid(-social[\w-]*)?\//.test(id);
   const now = gif?.as === 'video' ? 'video' : gif ? 'gif' : 'image';
   const mode = <div className="st-row gif-mode" role="radiogroup" aria-label="Image, GIF or Video">
-    <button className={now === 'image' ? 'on' : ''} aria-pressed={now === 'image'} onClick={() => gif && api.setGif(id, null)}>Image</button>
+    <button className={now === 'image' ? 'on' : ''} aria-pressed={now === 'image'} onClick={() => gif && api.setGif(id, fedGif ? { images: [] } : null)}>Image</button>
     <button className={now === 'gif' ? 'on' : ''} aria-pressed={now === 'gif'} onClick={() => {
       if (now === 'gif') return;
+      // Set back to a picture by hand where the fill made a GIF: its GIF again.
+      if (pictureByHand && fedGif) { api.setGif(id, null); return; }
       // From a Video, the GIF starts from its clip (the slot shows the clip, not the photo).
       const src = document.querySelector(`[data-id="${CSS.escape(id)}"] img`)?.getAttribute('src');
       const from = gif?.images.length ? gif.images : src ? [{ src }] : [];

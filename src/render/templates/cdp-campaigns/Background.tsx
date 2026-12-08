@@ -4,7 +4,8 @@
  *  its own (on Cardiff's hero, the GIF's frames lie over it), so a click on
  *  any bare part of the hero -- not on a photo, a logo, a line of copy or a
  *  button -- selects it. */
-import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { FeedCtx } from '../../../edit/feed';
 import { Picture } from '../../../edit/Picture';
 import { useEdits, moveOf, sizeOf } from '../../../edit/store';
 import { canvasZoom, pick } from '../../../edit/Editable';
@@ -33,9 +34,12 @@ export function CdpBackground({ id, zone, box, board, bare, hero }: {
   /** The background is the hero frame's own: a click on its bare art selects it. */
   hero?: boolean;
 }) {
-  const api = useEdits();
+  const api = useEdits(), feed = useContext(FeedCtx);
   const pic = api.edits.pic[id], gif = api.edits.gif?.[id];
-  const chosen = !!gif || (!!(pic?.url || pic?.zone) && !pic?.hidden);
+  // A picture chosen for it: by hand, or by the fill (assign) or its GIF frames (gifAssign) -- else the board's own art.
+  // One removed (hidden): what's on it, without a background -- its Picture kept (transparent; "Image removed" in the
+  // editor), so it can still be selected and brought back.
+  const chosen = !!gif || !!pic?.hidden || !!(pic?.url || pic?.zone) || !!feed?.assigned?.(id) || !!feed?.gif?.(id);
   const drawn = chosen ? <><Picture id={id} zone={zone} slot style={{ ...box, overflow: 'hidden' }} />{bare}</> : board;
   return hero ? <CdpHeroClick background={id}>{drawn}</CdpHeroClick> : drawn;
 }

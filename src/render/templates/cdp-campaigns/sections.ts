@@ -3,7 +3,7 @@
  *  left out. CDP's own copy of the section helpers, so taking other
  *  templates out of the app can't touch it. Data only (no drawing). */
 import type { EmailPart } from '../../../sheet/types';
-import { DESIGNS } from './designs';
+import { DESIGNS, type DesignSection, type SectionKind } from './designs';
 
 const EMAILS = DESIGNS.filter(d => d.format === 'email-body');
 /** The section sources (the intro, the secondaries): designs of format
@@ -12,16 +12,156 @@ const EMAILS = DESIGNS.filter(d => d.format === 'email-body');
 const SOURCES = DESIGNS.filter(d => d.format === 'email-section');
 export const SOURCE = 'section:';
 
-/** A design (an email, or a "section:" source) by a part's design. */
+/** Every other asset type's designs (LP, PLP card, paid social, story), read the way an email's sections are: named
+ *  "asset:<format>:<id>" in a part, each one section -- its whole frame, with all its words. */
+export const ASSET = 'asset:';
+const FRAME_FILES = import.meta.glob('./frames/*/*.tsx', { eager: true }) as Record<string, Record<string, unknown>>;
+const FRAME_LAYOUTS = import.meta.glob('./frames/*/layout.json', { eager: true, import: 'default' }) as Record<string, { layers: Record<string, { x: number; y: number; w: number; h: number; visible?: boolean; parent?: string }> }>;
+const assets = new Map<string, (typeof DESIGNS)[number] | undefined>();
+type Lyr = { x: number; y: number; w: number; h: number; visible?: boolean; parent?: string; clips?: boolean; fill?: string; opacity?: number; type?: string; text?: unknown;
+  paints?: { type: string; opacity?: number }[] };
+const visibleBoxes = new Map<string, Map<string, number[] | null>>();
+/** Where a slot shows on its board: its box, cut by every frame round it that clips -- null where nothing of it shows: a
+ *  photo that hangs out of a clipping frame is seen only inside that frame, and one that the solid layers drawn over it
+ *  cover entirely (a frame's background under its own white panels) is seen nowhere. Every reading of a template by
+ *  position goes by this, so what a section is read to hold is what it draws. */
+/** A layer's box cut by every frame round it that clips; null where nothing of it is left. */
+function clipTo(L: Record<string, Lyr>, id: string, box = [L[id].x, L[id].y, L[id].w, L[id].h]): number[] | null {
+  let [x, y, w, h] = box;
+  for (let up = L[id]?.parent; up && L[up]; up = L[up].parent) {
+    const c = L[up];
+    if (c.clips) { const x2 = Math.min(x + w, c.x + c.w), y2 = Math.min(y + h, c.y + c.h); x = Math.max(x, c.x); y = Math.max(y, c.y); w = x2 - x; h = y2 - y; }
+  }
+  return w > 1 && h > 1 ? [x, y, w, h] : null;
+}
+
+/** Whether the solid layers drawn over a layer (its own children, and what follows it in the board's stacking order)
+ *  cover all of a box: every point of a 12 x 12 grid over it under a visible, opaque, solid-filled layer. */
+function covered(L: Record<string, Lyr>, node: string, box: number[]): boolean {
+  const ids = Object.keys(L), at = ids.indexOf(node);
+  const ancestors = new Set<string>(); for (let up = L[node]?.parent; up && L[up]; up = L[up].parent) ancestors.add(up);
+  const shown = (id: string) => { for (let p: string | undefined = id; p && L[p]; p = L[p].parent) if (L[p].visible === false) return false; return true; };
+  // (A filled shape or panel: a text's colour is its glyphs', not a box's.)
+  const solid = (l: Lyr) => !l.text && l.type !== 'TEXT' && (l.opacity ?? 1) >= 0.99
+    && (!!l.paints?.length ? l.paints.some(p => p.type === 'SOLID' && (p.opacity ?? 1) >= 0.99) : !!l.fill);
+  // (Each by where it shows: cut by the frames round it that clip -- a panel clipped away covers nothing.)
+  // (Not one in another frame of the same GIF -- frames stacked in one place, each seen in its turn: a frame the size and
+  // place of one of the layer's own frames.)
+  const near = (a: Lyr, b: Lyr) => Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2 && Math.abs(a.w - b.w) < 2 && Math.abs(a.h - b.h) < 2;
+  const own = [...ancestors].map(id => L[id]);
+  const parallel = (id: string) => { for (let up: string | undefined = id; up && L[up]; up = L[up].parent) if (!ancestors.has(up) && own.some(o => near(o, L[up!]))) return true; return false; };
+  const over = ids.slice(at + 1).filter(id => !ancestors.has(id) && shown(id) && solid(L[id]) && !parallel(id)).map(id => clipTo(L, id)).filter((b): b is number[] => !!b)
+    .map(([x, y, w, h]) => ({ x, y, w, h }));
+  if (!over.length) return false;
+  const [x, y, w, h] = box, N = 12;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const px = x + (i + 0.5) * w / N, py = y + (j + 0.5) * h / N;
+    if (!over.some(l => px >= l.x && px <= l.x + l.w && py >= l.y && py <= l.y + l.h)) return false;
+  }
+  return true;
+}
+
+/** Whether a board layer shows at all: something of it left by the frames that clip it, and not covered by the solid
+ *  panels drawn over it. */
+const layerShows = new Map<string, boolean>();
+export function cdpLayerShows(d: (typeof DESIGNS)[number], node: string): boolean {
+  // (Kept by board and layer: the boards never change while the app runs, and this is asked for every section read.)
+  const k = `${d.component}\u0000${node}`, was = layerShows.get(k);
+  if (was !== undefined) return was;
+  const v = layerShowsNow(d, node); layerShows.set(k, v); return v;
+}
+function layerShowsNow(d: (typeof DESIGNS)[number], node: string): boolean {
+  const path = Object.keys(FRAME_FILES).find(x => d.component in FRAME_FILES[x]);
+  const L = path ? FRAME_LAYOUTS[path.replace(/[^/]+\.tsx$/, 'layout.json')]?.layers as Record<string, Lyr> | undefined : undefined;
+  if (!L?.[node]) return false;
+  const box = clipTo(L, node);
+  return !!box && !covered(L, node, box);
+}
+
+export function cdpVisibleBox(d: (typeof DESIGNS)[number], slot: string): number[] | null {
+  let m = visibleBoxes.get(d.component);
+  if (!m) {
+    m = new Map(); visibleBoxes.set(d.component, m);
+    const path = Object.keys(FRAME_FILES).find(x => d.component in FRAME_FILES[x]);
+    const L = path ? FRAME_LAYOUTS[path.replace(/[^/]+\.tsx$/, 'layout.json')]?.layers as Record<string, Lyr> | undefined : undefined;
+    const figma = path ? Object.entries(FRAME_FILES[path]).find(([k]) => k.endsWith('_FIGMA'))?.[1] as Record<string, string> | undefined : undefined;
+    for (const sl of d.slots ?? []) {
+      // (A GIF's frame laid out in the strip off the email's edge shows in its GIF's place when the GIF plays: as it is.)
+      if (sl.box[0] >= d.size[0] - 1) { m.set(sl.id, sl.box); continue; }
+      const node = figma?.[sl.id], box = L && node && L[node] ? clipTo(L, node, sl.box) : sl.box;
+      m.set(sl.id, box && !(L && node && covered(L, node, box)) ? box : null);
+    }
+  }
+  return m.has(slot) ? m.get(slot)! : (d.slots ?? []).find(x => x.id === slot)?.box ?? null;
+}
+/** An asset's sections, cut where its board is cut: its top-level frames, top to bottom (hidden ones left out), each
+ *  with the words inside it. What each is comes from where it is and what it holds: the first, at the top, the site's
+ *  header (nav); the last, the footer; one listing the store's products (three prices or more), the store's own (strip)
+ *  -- kept as they are; the rest the campaign's. A card, a social or a story: one section. */
+function assetSections(d: (typeof DESIGNS)[number], key: string): DesignSection[] {
+  const texts = (d.slots ?? []).filter(x => x.kind === 'text');
+  const path = Object.keys(FRAME_FILES).find(x => d.component in FRAME_FILES[x]);
+  const L = path ? FRAME_LAYOUTS[path.replace(/[^/]+\.tsx$/, 'layout.json')]?.layers : undefined;
+  const tops = L ? Object.values(L).filter(l => (!l.parent || !L[l.parent]) && l.visible !== false && l.h > 0).sort((a, b) => a.y - b.y) : [];
+  // (Only a page is cut -- twice as tall as it's wide, its frames stacked; a card, a social or a story is one picture.)
+  const cut = tops.length > 1 && d.size[1] >= d.size[0] * 2 ? tops.map(l => ({ top: l.y, height: l.h })) : [{ top: 0, height: d.size[1] }];
+  const words = cut.map(c => texts.filter(x => { const cy = x.box[1] + x.box[3] / 2; return cy >= c.top && cy < c.top + c.height; }));
+  const listing = words.map(w => w.filter(x => /\$\s?\d/.test(x.words ?? '')).length >= 3);
+  return cut.map((c, i) => {
+    const mine = words[i];
+    // The store's listing toolbar beside its product listing (breadcrumbs, "Sort By:", "Featured"): only short labels --
+    // the store's own, like the listing.
+    const toolbar = !listing[i] && (listing[i - 1] || listing[i + 1]) && mine.length >= 2 && mine.every(x => (x.words ?? '').trim().length <= 24);
+    // (And everything after the listing, before the footer: the store's service blocks -- shipping, returns, its club --
+    // its own; a campaign's legal line there is read as such, contracts.ts.)
+    const after = listing.slice(0, i).some(Boolean);
+    const kind: SectionKind = cut.length === 1 ? 'section' : i === 0 && c.top <= 1 ? 'nav' : i === cut.length - 1 ? 'footer' : listing[i] || toolbar || after ? 'strip' : 'section';
+    return { kind, look: `${key}:${i}`, top: c.top, height: c.height, blocks: [],
+      texts: mine.map(x => ({ field: x.id, role: x.role ?? 'text', size: x.size, chars: x.words ?? '' })) };
+  });
+}
+const assetDesign = (key: string) => {
+  if (!assets.has(key)) {
+    const [format, id] = key.slice(ASSET.length).split(':'), d = DESIGNS.find(x => x.format === format && x.id === id);
+    assets.set(key, d && { ...d, sections: d.sections ?? assetSections(d, key) });
+  }
+  return assets.get(key);
+};
+
+/** A design (an email, a "section:" source, or an "asset:" design) by a part's design. */
 export const cdpDesign = (design: string) => design.startsWith(SOURCE)
-  ? SOURCES.find(d => d.id === design.slice(SOURCE.length)) : EMAILS.find(d => d.id === design);
+  ? SOURCES.find(d => d.id === design.slice(SOURCE.length)) : design.startsWith(ASSET) ? assetDesign(design) : EMAILS.find(d => d.id === design);
 
 /** Every design a section can come from: the emails, then the sources. */
 export const cdpSectionDesigns = () => [...EMAILS.map(d => d.id), ...SOURCES.map(d => `${SOURCE}${d.id}`)];
 
 /** A CDP design's sections, as the lab cut them (an email's notes included, so
- *  a part's number is its place in the design's own list). */
-export const cdpSections = (design: string) => cdpDesign(design)?.sections ?? [];
+ *  a part's number is its place in the design's own list) -- each with the words drawn in its band (see below). */
+const withAllTexts = new Map<string, NonNullable<ReturnType<typeof cdpDesign>>['sections']>();
+export const cdpSections = (design: string) => {
+  const d = cdpDesign(design);
+  if (!d?.sections) return [];
+  let out = withAllTexts.get(design);
+  if (!out) {
+    // Each section's words are the words drawn in its band (their middle in it) -- whichever of the board's frames
+    // holds them: the lab's lists follow the frames, and a frame can hang its words over the section above (design 5's
+    // banner frame holds the header's "All new from"). Listed entries keep what the lab read of them.
+    const listed = new Map(d.sections.flatMap(s => (s.texts ?? []).map(t => [t.field, t] as const)));
+    // (By where each shows: a line clipped away by its frame shows nowhere and is no section's.)
+    const texts = (d.slots ?? []).filter(sl => sl.kind === 'text').map(sl => ({ ...sl, box: cdpVisibleBox(d, sl.id) }))
+      .filter((sl): sl is typeof sl & { box: number[] } => !!sl.box);
+    const hidden = new Set((d.slots ?? []).filter(sl => sl.kind === 'text' && !cdpVisibleBox(d, sl.id)).map(sl => sl.id));
+    out = d.sections.map(s => {
+      const mine = texts.filter(sl => { const cy = sl.box[1] + sl.box[3] / 2; return cy >= s.top && cy < s.top + s.height; })
+        .sort((x, y) => x.box[1] - y.box[1] || x.box[0] - y.box[0]);
+      // (A word the slot map has no box for stays where the lab put it.)
+      const unplaced = (s.texts ?? []).filter(t => !texts.some(sl => sl.id === t.field) && !hidden.has(t.field));
+      return { ...s, texts: [...mine.map(sl => listed.get(sl.id) ?? { field: sl.id, role: sl.role ?? 'text', size: sl.size, chars: sl.words ?? '' }), ...unplaced] };
+    });
+    withAllTexts.set(design, out);
+  }
+  return out;
+};
 
 /** Every email's nav is Backcountry's standard one, as email 3 (Cardiff) has it -- the dark nav
  *  with the Summit Club strip (the user, 2026-11-11: nav style 2 for all; the MDF navs, styles 1
@@ -61,8 +201,9 @@ export const cdpHiddenLook = (s: { kind: string; look: string }) =>
 /** A part's section, if its design still has it. */
 export const cdpSectionOf = (p: EmailPart) => cdpSections(p.design)[p.section];
 
-/** The kinds a designer can hide, reorder, restyle and add: everything but the notes. */
-export const CDP_OFFERED = ['nav', 'hero', 'copy', 'secondary', 'products', 'section', 'cta', 'footer'] as const;
+/** The kinds a designer can hide, reorder, restyle and add in an email: everything but the notes -- and the secondary
+ *  blocks, which are the secondary email's (its own asset type, CDP_SECONDARY), not an email's sections. */
+export const CDP_OFFERED = ['nav', 'hero', 'copy', 'products', 'section', 'cta', 'footer'] as const;
 
 /** What the designer wrote over an email (its notes section, as the lab read
  *  it): its subject line and preview. */
@@ -88,11 +229,14 @@ type BriefEmail = { blocks: { title: string; tagline?: string; body?: string }[]
 export const isButtonField = (field: string) => /(^|\/)(email-)?buttons?(-v\d+)?\/|(^|\/)cta(-[\w]+)?$/i.test(field);
 
 /** How many pictures a section draws (a GIF's off-frame frames aside). */
+/** The pictures a section shows that can hold a product: on the board where it can be seen (not clipped away, not under
+ *  solid panels -- cdpVisibleBox), not a photo-only slot. A product row without one is no product row: it can't show
+ *  its product. */
 const picturesIn = (p: EmailPart) => {
   const s = cdpSectionOf(p), d = cdpDesign(p.design);
-  if (!s) return 0;
-  return (d?.slots ?? []).filter(sl => sl.kind === 'picture' && sl.box[1] >= s.top - 1 && sl.box[1] < s.top + s.height
-    && sl.box[0] >= -1 && sl.box[0] < (d?.size[0] ?? 1200)).length;
+  if (!s || !d) return 0;
+  return (d.slots ?? []).filter(sl => sl.kind === 'picture' && slotWants(d.id, sl) !== 'lifestyle').map(sl => cdpVisibleBox(d, sl.id))
+    .filter((b): b is number[] => !!b && b[1] + b[3] / 2 >= s.top - 1 && b[1] + b[3] / 2 < s.top + s.height && b[0] >= -1 && b[0] < d.size[0]).length;
 };
 
 /** A product row, however the lab labelled it: a picture, a product-sized title (60-90), a sentence under it in

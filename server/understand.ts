@@ -20,7 +20,13 @@ const KINDS = ['lifestyle', 'product', 'logo', 'finished', 'reference', 'texture
 
 export type FileIn = { id: string; file: string; name: string };
 export type FileRead = { id: string; kind: (typeof KINDS)[number]; product?: string; variant?: string;
-  tone?: 'white' | 'black' | 'colour'; bakedText?: boolean; orientation?: 'portrait' | 'landscape' | 'square'; about?: string };
+  tone?: 'white' | 'black' | 'colour'; bakedText?: boolean; orientation?: 'portrait' | 'landscape' | 'square'; about?: string;
+  /** What kind of product it shows, a plain plural noun ("skis", "ski boots", "helmets"): products of one type are one
+   *  family (a header's GIF is one family's). */
+  type?: string;
+  /** How it shows it: the whole product as sold, the whole product from another angle, a close-up of part of it, or
+   *  worn / in use (a lifestyle photo). */
+  view?: 'whole' | 'angle' | 'detail' | 'in-use' | '' };
 
 const load = async (): Promise<Record<string, Omit<FileRead, 'id'>>> => {
   try { return JSON.parse(await readFile(FILE, 'utf8')); } catch { return {}; }
@@ -49,8 +55,10 @@ For each, decide:
 - bakedText: true if words are set in the image as design (not text that is part of a product or a scene).
 - orientation: "portrait", "landscape" or "square".
 - about: one short line on what it shows.
+- type: for a product shot, or a photo built round one product: what kind of product it is, as a plain plural noun ("skis", "ski boots", "helmets", "goggles", "jackets"); the same noun for every file of the same kind of product; "" otherwise.
+- view: for a product shot: "whole" (the whole product as sold, all of it in frame: both skis of a pair, the full boot), "angle" (the whole product from another side or angle), "detail" (a close-up of part of it); for a lifestyle photo: "in-use"; "" otherwise.
 
-Reply with ONLY JSON: {"files":[{"n":1,"kind":"…","product":"…","variant":"…","tone":"…","bakedText":false,"orientation":"…","about":"…"}, …]} -- one entry per file, every n.`;
+Reply with ONLY JSON: {"files":[{"n":1,"kind":"…","product":"…","variant":"…","tone":"…","bakedText":false,"orientation":"…","about":"…","type":"…","view":"…"}, …]} -- one entry per file, every n.`;
 
 /** Each file's reading: from the table, else read now (in batches of 40). */
 export async function understand(files: FileIn[], products: string[]): Promise<{ reads: FileRead[]; failed?: string }> {
@@ -58,7 +66,9 @@ export async function understand(files: FileIn[], products: string[]): Promise<{
   const todo: FileIn[] = [];
   for (const f of files) {
     const known = table[f.file];
-    if (known) out.push({ id: f.id, ...known });
+    // Read before the reader said a product's type and view: read again, once (a logo or a texture has neither).
+    const stale = known && (known.kind === 'product' || known.kind === 'lifestyle') && known.view === undefined;
+    if (known && !stale) out.push({ id: f.id, ...known });
     // An SVG (a logo the intake kept as vector) is a logo: nothing to look at in a thumbnail.
     else if (/^data:image\/svg|\.svg$/i.test(f.file)) { table[f.file] = { kind: 'logo', about: 'a vector logo' }; out.push({ id: f.id, ...table[f.file] }); }
     else todo.push(f);
@@ -84,8 +94,14 @@ export async function understand(files: FileIn[], products: string[]): Promise<{
       for (const x of said.files) {
         const f = made[x.n - 1];
         if (!f || !KINDS.includes(x.kind as FileRead['kind'])) continue;
+        const VIEWS = ['whole', 'angle', 'detail', 'in-use'] as const;
         const read = { kind: x.kind!, product: x.product || undefined, variant: x.variant || undefined, tone: x.tone || undefined,
-          bakedText: !!x.bakedText, orientation: x.orientation, about: x.about };
+          bakedText: !!x.bakedText, orientation: x.orientation, about: x.about, type: x.type?.trim().toLowerCase() || undefined,
+          // Always said (empty for a file with none), so a file read now is never read again.
+          view: VIEWS.includes(x.view as typeof VIEWS[number]) ? x.view : '' };
+        // Read again for its type and view: its kind stays as it was (a designer's correction on the Plan screen with it).
+        const was = table[f.file];
+        if (was?.kind) read.kind = was.kind;
         table[f.file] = read;
         out.push({ id: f.id, ...read });
       }

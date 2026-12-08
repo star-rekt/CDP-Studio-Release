@@ -90,6 +90,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "122:1906": {
@@ -975,7 +978,23 @@
    "x": 257.61,
    "y": 1457,
    "w": 543.83,
-   "h": 98
+   "h": 98,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "I127:1948;10314:13023": {
    "name": "Backcountry/Standard/White",

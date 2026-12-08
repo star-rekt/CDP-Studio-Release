@@ -31,10 +31,15 @@ import { useEditApi } from '../edit/useEditApi';
 import { readBrief } from '../model/brief';
 import { readBriefWithAi, readContent, understandFiles } from '../ai/client';
 import { briefAssetOf, checkContent, contentFromReader, deliverableFormats, type Content } from '../model/briefContent';
-import { cdpFill, cdpTwins, paidHasOwnCopy, unplacedLines, writtenPaidCopy } from '../sheet/cdpFill';
+import { applyComposition, applyAssetContent, applyCampaign, checkComposition, composeRequest, storyOf } from '../sheet/compose';
+import { RULES } from '../sheet/contracts';
+import type { Composition } from '../sheet/compose';
+import type { Campaign } from '../../server/campaign';
+import { cdpFill, carryDesignPictures, cdpTwins, paidHasOwnCopy, unplacedLines, writtenPaidCopy } from '../sheet/cdpFill';
 import { logosForBrand, wordmarkLogos } from '../model/brandLogos';
 import { isCdpBrief, readCdpBrief, skusIn } from '../model/cdpBrief';
-import { cdpBriefEmail, cdpSecondaryTexts, isButtonField } from '../render/templates/cdp-campaigns/sections';
+import { cdpBriefEmail, cdpOwnParts, cdpSecondaryTexts, isButtonField } from '../render/templates/cdp-campaigns/sections';
+import { textRolesOf } from '../render/templates/cdp-campaigns/understand';
 import { PAID_SIZES, paidRoot } from '../render/templates/cdp-campaigns/cplpIds';
 import { cdpHas } from '../render/templates/cdp-campaigns/Cdp';
 import { PlaceLens, lens } from '../edit/placeLens';
@@ -351,8 +356,8 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
   const a = list[Math.min(i, list.length - 1)];
   const toTab = (f: string) => { setFormat(f); setI(firstOpen(f)); api.select(null); api.clearGroup(); };
   // The brief's own files, fed into the slots (edit/feed.ts).
-  const briefFiles = useMemo(() => sheet.media?.length ? { files: sheet.media, order: sheet.assets.map(x => x.id), reads: sheet.reads, assign: sheet.assign, photoOrder: sheet.photoOrder } : null,
-    [sheet.media, sheet.assets]);
+  const briefFiles = useMemo(() => sheet.media?.length ? { files: sheet.media, order: sheet.assets.map(x => x.id), reads: sheet.reads, assign: sheet.assign, gifAssign: sheet.gifAssign, photoOrder: sheet.photoOrder } : null,
+    [sheet.media, sheet.assets, sheet.gifAssign]);
   const doc = useMemo(() => compose(sheet.brief.text, sendsOf(sheet), resolveBrief(sheet.brief.text, sheet.brief.html, sheet.brief.ai)),
     [sheet]);
   const sendIndex = a.scope.send ? doc.sends.findIndex(s => s.id === a.scope.send) : -1;
@@ -437,7 +442,14 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
   const fittable = listed;
   // A line's name: in CDP, what it is by its size (a board's layer names are its own campaign's words -- "Ciasma
   // goggles"); elsewhere its role, else its id.
+  // A CDP email's lines, named by what each is (understand.ts, as the fill reads them): one reading, never a second guess.
+  const ROLE_FIELD: Record<string, string> = { headline: 'Title', eyebrow: 'Eyebrow', line: 'Line', paragraph: 'Body copy', button: 'Button', callout: 'Callout', offer: 'Offer' };
+  const emailRoles = useMemo(() => sheet.templateId !== 'cdp_campaigns' || a.format !== 'email-body' ? new Map<string, string>()
+    : new Map((a.parts ?? cdpOwnParts(a.variant)).flatMap(p => textRolesOf(p).map(r => [`${p.key ? `${a.id}~${p.key}` : a.id}/${r.field}`, ROLE_FIELD[r.role]] as const))),
+  [sheet.templateId, a.id, a.format, a.variant, a.parts]); // eslint-disable-line react-hooks/exhaustive-deps
   const nameFor = (f: Fld) => {
+    const said = emailRoles.get(f.id);
+    if (said) return said;
     if (f.role && FIELDS[f.role]) return FIELDS[f.role];
     if (sheet.templateId !== 'cdp_campaigns') return fieldName(a.id, f.id);
     if (/\/(subject|preview)$/.test(f.id)) return fieldName(a.id, f.id);
@@ -451,6 +463,18 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
   const pickedLine = fields.find(f => f.id === api.selected);
   // How each line fits now, measured as the studio's copy check measures it.
   const [fits, setFits] = useState<Record<string, FieldFit>>({});
+  // (Measured again as the drawing settles -- a design's fonts and pictures arriving after its first frame, the
+  // first pass landing a moment after a design change -- so a line that only runs over once it's all in is seen.)
+  const [settled, setSettled] = useState(0);
+  useEffect(() => {
+    const el = stage.current; if (!el) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const again = () => { clearTimeout(t); t = setTimeout(() => setSettled(n => n + 1), 400); };
+    const ro = new ResizeObserver(again); ro.observe(el);
+    const mo = new MutationObserver(again); mo.observe(el, { subtree: true, childList: true, characterData: true });
+    void document.fonts.ready.then(again);
+    return () => { clearTimeout(t); ro.disconnect(); mo.disconnect(); };
+  }, [a.id, a.variant]);
   useLayoutEffect(() => {
     const t = setTimeout(() => {
       const out: Record<string, FieldFit> = {};
@@ -462,10 +486,10 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
         if (el) out[f.id] = sheet.templateId === 'cdp_campaigns' && (el.textContent ?? '').trim() === f.text.trim()
           ? { status: 'ok', chars: f.text.length, ideal: 0, max: f.text.length, note: '' } : measureField(el, el.innerText);
       }
-      setFits(out);
+      setFits(f => JSON.stringify(f) === JSON.stringify(out) ? f : out);
     }, 120);
     return () => clearTimeout(t);
-  }, [fields, sheet.edits.text, a.variant]);
+  }, [fields, sheet.edits.text, a.variant, settled]);
   // Lines over their contract, fitted by Claude: once measured, every line that matters and runs past what its box
   // holds (not an offer, price, code, date or legal line) goes to Claude in one call, its budget the contract's; what
   // comes back goes in, marked, with the brief's original a click away. A line put back is never fitted again.
@@ -474,11 +498,13 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
     if (sheet.templateId !== 'cdp_campaigns' || sheet.base) return;
     // A line Claude fitted that still runs over as drawn (a character count is only an estimate of width): once more,
     // to a tighter count. Never a third time, never one the brief's original was put back on.
-    const again = (f: Fld) => { const x = sheet.aiFit?.[f.id]; return !!x && !x.declined && (x.tries ?? 1) < 2 && (sheet.edits.text[f.id] ?? f.text) === x.text; };
-    // A line Claude fitted that the fill has since written back as the brief's (an email's design changed): fitted again.
-    const back = (f: Fld) => { const x = sheet.aiFit?.[f.id]; return !!x && !x.declined && !x.written && (sheet.edits.text[f.id] ?? f.text) === x.from && x.from !== x.text; };
-    const key = (f: Fld) => `${f.id}#${sheet.aiFit?.[f.id]?.tries ?? 0}#${sheet.edits.text[f.id] ?? f.text}`;
-    const want = fields.filter(f => fittable(f) && fits[f.id]?.status === 'wrap' && (!sheet.aiFit?.[f.id] || again(f) || back(f)) && !asking.current.has(key(f)))
+    // A fit is its design's: a slot of the same name in another design is another box, fitted afresh.
+    const fitOf = (f: Fld) => { const x = sheet.aiFit?.[f.id]; return x && (!x.design || x.design === a.variant) ? x : undefined; };
+    const again = (f: Fld) => { const x = fitOf(f); return !!x && !x.declined && (x.tries ?? 1) < 2 && (sheet.edits.text[f.id] ?? f.text) === x.text; };
+    // A line Claude fitted that the fill has since written back as the brief's: fitted again.
+    const back = (f: Fld) => { const x = fitOf(f); return !!x && !x.declined && !x.written && (sheet.edits.text[f.id] ?? f.text) === x.from && x.from !== x.text; };
+    const key = (f: Fld) => `${f.id}@${a.variant}#${fitOf(f)?.tries ?? 0}#${sheet.edits.text[f.id] ?? f.text}`;
+    const want = fields.filter(f => fittable(f) && fits[f.id]?.status === 'wrap' && (!fitOf(f) || again(f) || back(f)) && !asking.current.has(key(f)))
       .map(f => ({ f, v: sheet.edits.text[f.id] ?? f.text, second: again(f) }))
       .filter(({ v }) => v.trim() && !/[%$€£]|\b\d{1,2}\/\d{1,2}\b|\bcode\b|T&C|\bvalid\b|\boffer\b|\bterms\b/i.test(v));
     if (!want.length) return;
@@ -493,10 +519,11 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           const asked = want.find(w => w.f.id === l.id);
           // Typed over while Claude was at it: the typing stands.
           if (!asked || (s.edits.text[l.id] ?? asked.f.text) !== asked.v) continue;
-          const was = s.aiFit?.[l.id];
+          const prior = s.aiFit?.[l.id], was = prior && (!prior.design || prior.design === a.variant) ? prior : undefined;
           // Fitted again from the brief's own words (written back by the fill): a first fit, its tries anew.
           const anew = !!was && asked.v === was.from;
-          text[l.id] = l.text; aiFit[l.id] = { from: asked.second && was ? was.from : asked.v, text: l.text, reworded: l.reworded || (!anew && !!was?.reworded), tries: (anew ? 0 : was?.tries ?? 0) + 1 };
+          text[l.id] = l.text; aiFit[l.id] = { from: asked.second && was ? was.from : asked.v, text: l.text, reworded: l.reworded || (!anew && !!was?.reworded),
+            tries: (anew ? 0 : was?.tries ?? 0) + 1, design: a.variant };
         }
         return { ...s, edits: { ...s.edits, text }, aiFit, updatedAt: new Date().toISOString() };
       })).catch(() => { for (const { f } of want) asking.current.delete(key(f)); });
@@ -527,20 +554,22 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
     const next = list.findIndex((x, j) => j > i && statusOf(sheet, x) !== 'done');
     if (next >= 0) setI(next);
   };
-  // A CDP email changing design keeps its copy and pictures (the user, 2026-11-11): the brief's
-  // copy is written into the new design's text slots (cdpBriefEmail), and each picture or GIF
-  // placed by hand moves, top to bottom, to the new design's photo slots in the same order.
-  const carry = useRef<{ asset: string; variant: string; pics: (string | GifRecipe)[] } | null>(null);
-  const photoSlots = (assetId: string) => [...document.querySelectorAll<HTMLElement>(`[data-slot][data-id^="${assetId}/"], [data-slot][data-id^="${assetId}~"]`)]
-    .map(el => el.dataset.id!).filter((id, n, all) => all.indexOf(id) === n && !/\/(brand|panel|ground)\//.test(id));
+  // A CDP email changing design (the user, 2026-11-11, 2026-12-07): refilled by the brief's own fill, as Create filled
+  // it; the pictures placed by hand follow what they were for (cdpFill.ts `carryDesignPictures`).
   const setDesign = (variant: string) => {
     const cdpEmail = sheet.templateId === 'cdp_campaigns' && a.format === 'email-body';
-    if (cdpEmail) carry.current = { asset: a.id, variant, pics: photoSlots(a.id)
-      .map(id => sheet.edits.gif?.[id] ?? sheet.edits.pic[id]?.url).filter((x): x is string | GifRecipe => !!x) };
     // A CDP email: refilled into the new design by the brief's own fill (cdpFill) -- its brand, its products' names and
     // lines by role, the closer's button, another brand's words replaced -- as Create filled the first one.
     if (cdpEmail) {
       const designId = emailVariant(sheet.templateId, variant, sendIndex)?.id ?? variant;
+      // A composed email (compose.ts): every block of its story restyled in the design's styles, its content kept -- no call.
+      if (storyOf(sheet, a.id)) {
+        // (The email's other assets of the same send -- its header -- take the design too, as the rules' path has them.)
+        void listUserMedia().catch(() => [] as UserMedia[]).then(library => setSheet(s => { if (!s) return s;
+          const next = applyComposition(s, library, { design: designId, asset: a.id });
+          return { ...next, assets: next.assets.map(x => x.id !== a.id && /^email-/.test(x.format) && x.scope.send === a.scope.send ? { ...x, variant, parts: undefined } : x) }; }));
+        return;
+      }
       void (async () => {
         let content = sheet.content;
         if (!content) try {
@@ -548,15 +577,28 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           content = checkContent({ ...raw, products: (raw.products ?? []).filter(p => p?.name), motion: !!raw.motion }, sheet.brief.text).content;
         } catch { content = undefined; }
         const library = await listUserMedia().catch(() => [] as UserMedia[]);
+        // Files read before the reader said each one's product type and view (what the pictures are decided by): read
+        // again, once (cached by the server from then on).
+        let fresh: Record<string, FileRead> | undefined;
+        const mine = library.filter(m => (sheet.media ?? []).includes(m.id));
+        if (content && mine.some(m => ['product', 'lifestyle'].includes(sheet.reads?.[m.id]?.kind ?? '') && sheet.reads?.[m.id]?.view === undefined))
+          try { fresh = Object.fromEntries((await understandFiles(mine.map(m => ({ id: m.id, file: m.file, name: m.name })), content.products.map(p => p.name))).reads.map(r => [r.id, r])); }
+          catch { /* the readings it has */ }
         setSheet(s => {
           if (!s) return s;
           if (!content) return legacy(s, variant);
-          const filled = cdpFill({ ...s, content }, content, s.reads ?? {}, library, { asset: a.id, design: designId }).sheet;
-          return { ...filled, updatedAt: new Date().toISOString(),
-            assets: filled.assets.map(x => /^email-/.test(x.format) && x.scope.send === a.scope.send
-              ? { ...x, variant, ...(x.id === a.id ? {} : { parts: undefined }) } : x) };
+          const reads = { ...(s.reads ?? {}), ...(fresh ?? {}) };
+          const filled = cdpFill({ ...s, content, reads }, content, reads, library, { asset: a.id, design: designId }).sheet;
+          const moved = carryDesignPictures(s, { ...filled, assets: filled.assets.map(x => /^email-/.test(x.format) && x.scope.send === a.scope.send
+            ? { ...x, variant, ...(x.id === a.id ? {} : { parts: undefined }) } : x) }, a.id);
+          return { ...moved, updatedAt: new Date().toISOString() };
         });
       })();
+      return;
+    }
+    // Any other asset of a composed campaign (compose.ts): its content fitted into the design picked -- no call.
+    if (sheet.layout?.composition?.assets) {
+      void listUserMedia().catch(() => [] as UserMedia[]).then(library => setSheet(s => s && applyAssetContent(s, library, a.id, variant)));
       return;
     }
     setSheet(s => s && legacy(s, variant));
@@ -575,19 +617,28 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
             : PAID_SIZES.has(a.format) ? PAID_SIZES.has(x.format) && paidRoot(x.id) === paidRoot(a.id) : x.id === a.id)
           ? { ...x, variant, parts: x.id === a.id ? built?.parts : undefined } : x) };
   };
-  // Once the new design is drawn: its photo slots, top to bottom, take the pictures carried over.
-  useEffect(() => {
-    const c = carry.current;
-    if (!c || c.asset !== a.id || c.variant !== a.variant) return;
-    carry.current = null;
-    const frame = requestAnimationFrame(() => {
-      const free = photoSlots(c.asset).filter(id => !api.edits.pic[id]?.url && !api.edits.gif?.[id]);
-      c.pics.forEach((p, n) => { const id = free[n]; if (id) typeof p === 'string' ? api.setPic(id, { url: p }) : api.setGif(id, p); });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [a.id, a.variant]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setParts = (parts: EmailPart[] | undefined, assign?: Record<string, string>) => setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(),
-    assets: s.assets.map(x => x.id === a.id ? { ...x, parts } : x), ...(assign ? { assign: { ...s.assign, ...assign } } : {}) }));
+  const setParts = (parts: EmailPart[] | undefined, assign?: Record<string, string>) => {
+    // A composed email (compose.ts): a section replaced in place by another style -- a new section where a block's was --
+    // is that block restyled: its content goes into the new style. Anything else (a section moved, hidden, added or
+    // removed) is kept as the designer left it; a block removed stays out of later restyles.
+    const comp = storyOf(sheet, a.id), cur = a.parts ?? [];
+    if (comp && parts) {
+      const blocks = new Set(comp.blocks.map(b => b.id)), had = new Set(cur.map(p => p.key)), has = new Set(parts.map(p => p.key));
+      const styles = { ...comp.styles }; let restyled = false;
+      // (A restyle keeps the count and puts a section with a new key -- or the design's own, keyless -- where a block was.)
+      if (parts.length === cur.length) parts.forEach((p, i) => { const was = cur[i];
+        if (was?.key && blocks.has(was.key) && !has.has(was.key) && !(p.key && had.has(p.key))) { styles[was.key] = `${p.design}:${p.section}`; restyled = true; } });
+      if (restyled) {
+        void listUserMedia().catch(() => [] as UserMedia[]).then(library => setSheet(s => s && applyComposition(s, library, { styles, asset: a.id })));
+        return;
+      }
+      const first = sheet.assets.find(x => x.format === 'email-body')?.id === a.id, keyOf = (b: string) => first ? b : `${a.id}#${b}`;
+      const gone = [...blocks].filter(b => had.has(b) && !has.has(b)).map(keyOf);
+      if (gone.length) setSheet(s => s && s.layout ? { ...s, layout: { ...s.layout, removed: [...new Set([...(s.layout.removed ?? []), ...gone])] } } : s);
+    }
+    setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(),
+      assets: s.assets.map(x => x.id === a.id ? { ...x, parts } : x), ...(assign ? { assign: { ...s.assign, ...assign } } : {}) }));
+  };
   const emailDesigns = /^email-/.test(format) && sendIndex >= 0 ? EMAIL_VARIANTS[sheet.templateId] ?? [] : [];
   const siteDesigns = SITE_VARIANTS[sheet.templateId]?.[format] ?? [];
   const designs = emailDesigns.length ? emailDesigns : siteDesigns;
@@ -629,8 +680,8 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
         <h3>Copy</h3>
         {/* The line clicked on the asset, found in the long list and shown here (More copy stays closed). */}
         {pickedLine && !listed(pickedLine) && <div className="st-picked"><span className="st-quiet">Selected on the asset</span>
-          <Field key={`picked-${pickedLine.id}`} f={pickedLine} fit={fits[pickedLine.id]} on name={nameFor(pickedLine)} sheet={sheet} setSheet={setSheet} /></div>}
-        {fields.filter(listed).map(f => <Field key={f.id} f={f} fit={fits[f.id]} on={f.id === api.selected} name={nameFor(f)} sheet={sheet} setSheet={setSheet} />)}
+          <Field key={`picked-${pickedLine.id}`} f={pickedLine} fit={fits[pickedLine.id]} on name={nameFor(pickedLine)} design={a.variant} sheet={sheet} setSheet={setSheet} /></div>}
+        {fields.filter(listed).map(f => <Field key={f.id} f={f} fit={fits[f.id]} on={f.id === api.selected} name={nameFor(f)} design={a.variant} sheet={sheet} setSheet={setSheet} />)}
         {!fields.some(listed) && <p className="st-quiet">Nothing from the brief on this one.</p>}
         {/* Copy the brief supplies that no asset carries, for this kind of asset or the whole campaign: listed, never
             dropped quietly. Live: a line typed in anywhere leaves the list. */}
@@ -645,7 +696,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           </div> : null;
         })()}
         {fields.some(f => !listed(f)) && <details className="st-more"><summary>More copy (template)</summary>
-          {fields.filter(f => !listed(f)).map(f => <Field key={f.id} f={f} fit={fits[f.id]} name={nameFor(f)} sheet={sheet} setSheet={setSheet} />)}
+          {fields.filter(f => !listed(f)).map(f => <Field key={f.id} f={f} fit={fits[f.id]} name={nameFor(f)} design={a.variant} sheet={sheet} setSheet={setSheet} />)}
         </details>}
       </aside>
       <div className="st-split" onMouseDown={drag(0)} role="separator" aria-orientation="vertical" title="Drag to resize" />
@@ -760,26 +811,27 @@ const FIT_WORDS = { ok: 'Fits', contract: 'Shrinks to fit', wrap: 'Too long' } a
 
 /** One line of copy: edits the same run as typing on the asset does, says
  *  whether it fits, and can go back to the template's own words. */
-function Field({ f, fit, name, sheet, setSheet, on }: { f: Fld; fit?: FieldFit; name: string; sheet: Sheet;
+function Field({ f, fit, name, design, sheet, setSheet, on }: { f: Fld; fit?: FieldFit; name: string; design: string; sheet: Sheet;
   setSheet: (f: (s: Sheet | null) => Sheet | null) => void; on?: boolean }) {
   // Selected on the asset: highlighted, and brought into view in the panel.
   const at = useRef<HTMLLabelElement>(null);
   useEffect(() => { if (on) at.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [on]);
-  const edited = f.id in sheet.edits.text, value = sheet.edits.text[f.id] ?? f.text;
-  // Fitted by Claude (and still as Claude left it): said, with the brief's original a click away.
-  const ai = sheet.aiFit?.[f.id], fitted = !!ai && !ai.declined && value === ai.text;
-  const original = () => setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(),
-    edits: { ...s.edits, text: { ...s.edits.text, [f.id]: ai!.from } }, aiFit: { ...s.aiFit, [f.id]: { ...ai!, declined: true } } }));
-  const set = (text?: string) => setSheet(s => {
-    if (!s) return s;
-    const next = { ...s.edits.text };
-    if (text === undefined) delete next[f.id]; else next[f.id] = text;
-    return { ...s, updatedAt: new Date().toISOString(), edits: { ...s.edits, text: next } };
-  });
-  return <label ref={at} className={`st-field is-${value.trim() ? fit?.status ?? 'ok' : 'empty'}${on ? ' is-picked' : ''}`}>
+  const value = sheet.edits.text[f.id] ?? f.text;
+  // Its versions, each a click away and back: the first pass's (what the fill wrote, else the template's own words),
+  // the brief's own words and Claude's fit of them where Claude fitted it for this design, and whatever was typed.
+  const first = sheet.fillText?.[f.id] ?? f.text;
+  const x = sheet.aiFit?.[f.id], ai = x && (!x.design || x.design === design) ? x : undefined;
+  const fitted = !!ai && value === ai.text, brief = !!ai && !ai.written && value === ai.from;
+  const pick = (text: string, declined: boolean) => setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(),
+    edits: { ...s.edits, text: { ...s.edits.text, [f.id]: text } }, ...(ai ? { aiFit: { ...s.aiFit, [f.id]: { ...ai, declined } } } : {}) }));
+  const set = (text: string) => setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(), edits: { ...s.edits, text: { ...s.edits.text, [f.id]: text } } }));
+  // Restore: the first pass's version -- Claude's where it fitted it, else what the fill wrote.
+  const restore = ai && !ai.declined ? ai.text : first;
+  return <label ref={at} data-field={f.id} className={`st-field is-${value.trim() ? fit?.status ?? 'ok' : 'empty'}${on ? ' is-picked' : ''}`}>
     <span className="st-field-head">{name}
-      {fitted && !ai!.written ? <button type="button" className="st-link" title={ai!.from} onClick={e => { e.preventDefault(); original(); }}>Brief’s original</button>
-        : edited && <button type="button" className="st-link" onClick={() => set()}>Restore</button>}</span>
+      {ai && !ai.written && !brief && <button type="button" className="st-link" title={ai.from} onClick={e => { e.preventDefault(); pick(ai.from, true); }}>Brief’s original</button>}
+      {ai && !fitted && <button type="button" className="st-link" title={ai.text} onClick={e => { e.preventDefault(); pick(ai.text, false); }}>Claude’s version</button>}
+      {!ai && value !== restore && <button type="button" className="st-link" onClick={e => { e.preventDefault(); set(restore); }}>Restore</button>}</span>
     {fitted && <span className="st-ai-fit">{ai!.written ? 'Written' : ai!.reworded ? 'Reworded' : 'Fitted'} by Claude</span>}
     <textarea rows={Math.min(5, Math.max(1, value.split('\n').length, Math.ceil(value.length / 32)))} value={value}
       placeholder="Empty: this line shows nothing" onChange={e => set(e.target.value)} />
@@ -997,25 +1049,56 @@ function Start({ onOpen }: { onOpen: (s: Sheet) => void }) {
             if (got.said) lines.push(got.said);
           } catch (e) { lines.push(`The Figma logo library couldn\u2019t be searched: ${e instanceof Error ? e.message : String(e)}`); }
         }
-        // Which picture goes where: Claude as a classifier over the brief's products and its files (ids only, cached).
-        setStep('Planning which picture goes where…');
+        // The campaign understood (layer 1, server/campaign.ts) and composed (compose.ts): two calls, each kept -- every
+        // email's story and every other asset's content, checked against the rules and asked once more with what broke.
+        // Laid out on the rules' fill below; without them, the rules' fill stands, and says so.
+        let composed: { campaign: Campaign; composition: Composition; fileIds: string[] } | undefined;
+        try {
+          setStep('Reading the campaign: its brief, its files, its products…');
+          const files = library.filter(m => media.includes(m.id) && !m.tags.includes('preview')).map(m => ({ id: m.id, file: m.file, name: m.name }));
+          const r1 = await fetch('/ai/campaign', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ brief: text, files }) });
+          const campaign = r1.ok ? (await r1.json() as { campaign?: Campaign }).campaign : undefined;
+          if (campaign) {
+            setStep('Composing the emails and every asset…');
+            const { styles, assets } = composeRequest(sheet), formats = Object.fromEntries(sheet.assets.map(x => [x.id, x.format]));
+            const ask = async (fix?: { previous: Composition; problems: string[] }) => {
+              const r = await fetch('/ai/compose', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ campaign, styles, rules: RULES, assets, fix }) });
+              return r.ok ? (await r.json() as { composition?: Composition }).composition : undefined;
+            };
+            let composition = await ask();
+            const problems = composition ? checkComposition(composition, campaign, formats) : [];
+            if (composition && problems.length) composition = await ask({ previous: composition, problems }) ?? composition;
+            if (composition) {
+              composed = { campaign, composition, fileIds: files.map(f => f.id) };
+              if (composition.why) lines.push(`Composed: ${composition.why}`);
+              lines.push(...checkComposition(composition, campaign, formats).map(x => `Still to check: ${x}`));
+            }
+          }
+          if (!composed) lines.push('Claude couldn\u2019t compose the campaign: the rules\u2019 first pass stands.');
+        } catch (e) { lines.push(`Claude couldn\u2019t compose the campaign (${e instanceof Error ? e.message : String(e)}): the rules\u2019 first pass stands.`); }
+        // Which picture goes where without a composition: Claude's picture plan, else the rules.
         const planFiles = library.filter(m => media.includes(m.id)).map(m => ({ m, k: reads[m.id]?.kind ?? (m.kind === 'photo' ? 'lifestyle' : m.kind) }))
           .filter(x => x.k === 'lifestyle' || x.k === 'product')
           .map(({ m, k }) => ({ id: m.id, kind: k, product: reads[m.id]?.product, orientation: reads[m.id]?.orientation, about: reads[m.id]?.about }));
         let aiPlan: Sheet['aiPlan'];
-        if (planFiles.length) try {
+        if (!composed && planFiles.length) try {
+          setStep('Planning which picture goes where…');
           const r = await fetch('/ai/plan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
             products: content.products.map(p => p.name), featured: readCdpBrief(text).featured.length,
             stories: sheet.assets.filter(a => a.format === 'paid-social-story').length,
             formats: [...new Set(sheet.assets.map(a => a.format))], files: planFiles }) });
           if (r.ok) aiPlan = (await r.json()).plan;
         } catch { /* the rules place them */ }
-        if (!aiPlan) lines.push('Pictures placed by the rules (Claude couldn\u2019t plan them).');
+        if (!composed && !aiPlan) lines.push('Pictures placed by the rules (Claude couldn\u2019t plan them).');
         const filled = cdpFill({ ...sheet, content, aiPlan }, content, reads, library);
         sheet = filled.sheet;
         lines.push(...filled.notes);
-        // The paid posts, when the brief gives them no copy of their own: Claude writes it from the brief, marked.
-        if (sheet.assets.some(x => PAID_SIZES.has(x.format)) && !paidHasOwnCopy(content)) {
+        // The composition laid out on it: every email in its styles, every other asset in its design, one photo plan.
+        if (composed) sheet = applyCampaign({ ...sheet, layout: { campaign: composed.campaign, composition: composed.composition, overrides: {}, fileIds: composed.fileIds } }, library);
+        // The paid posts, when the brief gives them no copy of their own and the composition has none for them: Claude
+        // writes it from the brief, marked.
+        const paidComposed = !!composed && sheet.assets.some(x => PAID_SIZES.has(x.format) && !!composed!.composition.assets?.[x.id]);
+        if (!paidComposed && sheet.assets.some(x => PAID_SIZES.has(x.format)) && !paidHasOwnCopy(content)) {
           setStep('Writing the paid posts\u2019 copy…');
           try {
             const r = await fetch('/ai/paid-copy', { method: 'POST', headers: { 'content-type': 'application/json' },

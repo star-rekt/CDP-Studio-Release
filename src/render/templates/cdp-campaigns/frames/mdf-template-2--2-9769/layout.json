@@ -15,7 +15,18 @@
     "type": "SOLID",
     "color": "#FFFFFF"
    }
-  ]
+  ],
+  "flow": {
+   "dir": "V",
+   "pad": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "gap": 0,
+   "cross": "CENTER"
+  }
  },
  "layers": {
   "2:9770": {
@@ -111,6 +122,9 @@
     "valign": "CENTER",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2:9774": {
@@ -172,7 +186,24 @@
    "x": 0,
    "y": 0,
    "w": 1200,
-   "h": 300.43
+   "h": 300.43,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2:9776": {
    "name": "Frame 2054",
@@ -189,7 +220,24 @@
      "type": "SOLID",
      "color": "#C4C4C4"
     }
-   ]
+   ],
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     30,
+     30,
+     30,
+     30
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2:9777": {
    "name": "Frame 2055",
@@ -199,7 +247,25 @@
    "x": 30,
    "y": 30,
    "w": 1140,
-   "h": 110
+   "h": 110,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 10,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2:9778": {
    "name": "SL: Rossignol sets a new standard 🎿 PH: Level-up with the latest from our top pick",
@@ -228,6 +294,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2:9779": {
@@ -265,7 +334,23 @@
    "x": 39,
    "y": 200.43,
    "w": 1133,
-   "h": 69.56
+   "h": 69.56,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 99.92,
+    "main": "CENTER",
+    "cross": "CENTER"
+   }
   },
   "I2:9779;5256:8091": {
    "name": "Group 755",
@@ -285,7 +370,23 @@
    "x": 39,
    "y": 200.43,
    "w": 355,
-   "h": 69.56
+   "h": 69.56,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0.03,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2:9779;5256:8123": {
    "name": "Backcountry_Horizontal_White",
@@ -724,7 +825,24 @@
      "type": "GRADIENT",
      "css": "linear-gradient(0deg, rgba(255, 255, 255, 1) 4.03%, rgba(255, 255, 255, 0) 23.66%)"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     -0.43,
+     919.6
+    ],
+    "tail": 30.81,
+    "grows": true,
+    "exact": true
+   }
   },
   "2:9781": {
    "name": "Frame 2022",
@@ -769,6 +887,10 @@
     "valign": "TOP",
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2:9784": {
@@ -1030,7 +1152,23 @@
      "opacity": 0.7,
      "blend": "LIGHTEN"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 31.62,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2:9785;12919:25644": {
    "name": "CTA UP ",
@@ -1061,6 +1199,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2:9786": {
@@ -1071,7 +1212,23 @@
    "x": 0,
    "y": 1849.43,
    "w": 1200,
-   "h": 280
+   "h": 280,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2:9787": {
    "name": "Frame 2019",
@@ -1081,7 +1238,26 @@
    "x": 0,
    "y": 1849.43,
    "w": 1200,
-   "h": 280
+   "h": 280,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     100
+    ],
+    "tail": 60,
+    "grows": true,
+    "exact": true
+   }
   },
   "2:9788": {
    "name": "Perfect your agility across every terrain to extend your range in bounds and out.",
@@ -1110,6 +1286,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "17:11536": {
@@ -1827,7 +2006,23 @@
    "x": 76,
    "y": 3846.41,
    "w": 1048,
-   "h": 200.87
+   "h": 200.87,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     113.53
+    ],
+    "tail": -114.13,
+    "grows": true,
+    "exact": true
+   }
   },
   "24:17085": {
    "name": "Frame 2019",
@@ -1837,7 +2032,24 @@
    "x": 76,
    "y": 3959.94,
    "w": 1048,
-   "h": 201.47
+   "h": 201.47,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 17.47,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "24:17086": {
    "name": "Vizion",
@@ -1866,6 +2078,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "24:17087": {
@@ -1895,6 +2110,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "24:17088": {
@@ -1905,7 +2123,23 @@
    "x": 76,
    "y": 5000.95,
    "w": 1048,
-   "h": 123.14
+   "h": 123.14,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 52.07,
+    "grows": true,
+    "exact": true
+   }
   },
   "24:17089": {
    "name": "Group 1358",
@@ -1925,7 +2159,25 @@
    "x": 500.44,
    "y": 5000.95,
    "w": 199.47,
-   "h": 71.07
+   "h": 71.07,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     8.73,
+     8.73,
+     8.73,
+     8.73
+    ],
+    "gap": 8.73,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "24:17091": {
    "name": "shop now",
@@ -1955,6 +2207,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "24:17092": {
@@ -2086,7 +2342,26 @@
    "x": 0,
    "y": 5124.09,
    "w": 1200,
-   "h": 188.62
+   "h": 188.62,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 75,
+    "grows": true,
+    "exact": true
+   }
   },
   "2:9823": {
    "name": "Email Buttons",
@@ -2144,7 +2419,23 @@
      "opacity": 0.7,
      "blend": "LIGHTEN"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 31.62,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2:9823;12919:25644": {
    "name": "CTA UP ",
@@ -2175,6 +2466,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2:9824": {
@@ -2185,7 +2479,22 @@
    "x": 0,
    "y": 5561.43,
    "w": 1200,
-   "h": 97
+   "h": 97,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     75,
+     0
+    ],
+    "gap": 10,
+    "main": "CENTER",
+    "cross": "CENTER"
+   }
   },
   "2:9825": {
    "name": "*Promotion subject to change",
@@ -2214,6 +2523,10 @@
     "valign": "CENTER",
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2:9826": {
@@ -2977,7 +3290,23 @@
    "y": 5379.72,
    "w": 50,
    "h": 50,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2:9826;2:9766": {
    "name": "Vector",
@@ -3006,7 +3335,23 @@
    "y": 5379.72,
    "w": 50,
    "h": 50,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2:9826;2:9768": {
    "name": "Vector",

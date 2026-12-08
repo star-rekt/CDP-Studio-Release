@@ -203,7 +203,23 @@
    "x": 368,
    "y": 272,
    "w": 345,
-   "h": 143
+   "h": 143,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "I24:4136;4322:37759": {
    "name": "Picture Organic/Black",
@@ -268,7 +284,25 @@
      "color": "#FFFFFF"
     }
    ],
-   "radius": 19.98
+   "radius": 19.98,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     12.49,
+     29.98,
+     12.49,
+     29.98
+    ],
+    "gap": 17.49,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "24:4178": {
    "name": "Exclude",
@@ -410,6 +444,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   }
  },

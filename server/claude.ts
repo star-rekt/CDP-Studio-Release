@@ -10,6 +10,15 @@
  *  thousand words and argv has a limit that a long one would find.
  */
 import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/** Where every call runs: an empty directory of its own. Claude Code reads anything under its working directory without
+ *  asking, so a call run from the app's own folder could read its .env (the Wrike and Figma tokens) whatever tools it
+ *  was given; from here, a call reads only what its tools allow (a brief is untrusted text). */
+const ISOLATED = join(tmpdir(), 'cdp-studio-claude');
+mkdirSync(ISOLATED, { recursive: true });
 
 export type Run =
   | { ok: true; text: string; ms: number }
@@ -25,11 +34,11 @@ export function ask(prompt: string, tools: string, turns = 8,
   return new Promise(resolve => {
     // A call with no tools still gets three turns: one spent reaching for a tool it isn't allowed (it happens on a long
     // form) ended the run with "Reached max turns (1)" and no answer -- and the brief was read by its labels instead.
-    // Tools stay refused, so the extra turns can only end in the answer.
-    const p = spawn('claude', ['-p', '--max-turns', String(tools ? turns : 3),
+    // Tools stay refused, so the extra turns can only end in the answer. (A long one asking for more gets them.)
+    const p = spawn('claude', ['-p', '--max-turns', String(tools ? turns : Math.max(3, turns)),
                                '--allowed-tools', tools,
                                ...(model ? ['--model', model] : [])],
-      { stdio: ['pipe', 'pipe', 'pipe'] });
+      { stdio: ['pipe', 'pipe', 'pipe'], cwd: ISOLATED });
 
     let out = '', err = '', killed = false;
     // Whether we killed it has to be remembered: a signalled process reports

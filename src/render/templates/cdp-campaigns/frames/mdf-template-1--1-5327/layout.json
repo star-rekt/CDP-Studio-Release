@@ -15,7 +15,18 @@
     "type": "SOLID",
     "color": "#FFFFFF"
    }
-  ]
+  ],
+  "flow": {
+   "dir": "V",
+   "pad": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "gap": 0,
+   "cross": "CENTER"
+  }
  },
  "layers": {
   "1:5328": {
@@ -33,7 +44,22 @@
      "type": "SOLID",
      "color": "#CACACA"
     }
-   ]
+   ],
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "1:5329": {
    "name": "Group 2632",
@@ -43,7 +69,23 @@
    "x": 0,
    "y": 0,
    "w": 1200,
-   "h": 235
+   "h": 235,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "1:5330": {
    "name": "Frame 2416",
@@ -53,7 +95,24 @@
    "x": 0,
    "y": 0,
    "w": 1200,
-   "h": 235
+   "h": 235,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     35,
+     50,
+     35,
+     50
+    ],
+    "gap": 10,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "1:5331": {
    "name": "SL: 🏆 Picture Organic’s latest styles earned our top marks Preview: Their latest sustainably made outerwear is here",
@@ -82,6 +141,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "1:5332": {
@@ -119,7 +181,23 @@
    "x": 39,
    "y": 263,
    "w": 1133,
-   "h": 64
+   "h": 64,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 100,
+    "main": "CENTER",
+    "cross": "CENTER"
+   }
   },
   "I1:5332;1:4420": {
    "name": "Group 755",
@@ -774,7 +852,24 @@
      "mode": "FILL"
     }
    ],
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     683,
+     17
+    ],
+    "tail": 87,
+    "grows": true,
+    "exact": true
+   }
   },
   "24:4144": {
    "name": "Copy",
@@ -784,7 +879,22 @@
    "x": 76,
    "y": 691,
    "w": 1048,
-   "h": 199
+   "h": 199,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 15,
+    "cross": "MAX"
+   }
   },
   "24:4145": {
    "name": "48 hours only",
@@ -843,6 +953,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "1:5341": {
@@ -860,7 +973,23 @@
      "type": "SOLID",
      "color": "#FFFFFF"
     }
-   ]
+   ],
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     57,
+     75,
+     57,
+     75
+    ],
+    "gap": 10,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "1:5342": {
    "name": "Copy",
@@ -870,7 +999,24 @@
    "x": 75,
    "y": 1402,
    "w": 1050,
-   "h": 392.62
+   "h": 392.62,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 35,
+    "grows": true,
+    "exact": true
+   }
   },
   "1:5343": {
    "name": "Jorem Ipsum Dolor Dit  Amet Consetur.",
@@ -909,7 +1055,26 @@
    "x": 75,
    "y": 1402,
    "w": 1050,
-   "h": 392.62
+   "h": 392.62,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 75,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "1:5345": {
    "name": "Email Headlines",
@@ -919,7 +1084,26 @@
    "x": 75,
    "y": 1402,
    "w": 1050,
-   "h": 204
+   "h": 204,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 50,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "1:5346": {
    "name": "Headline",
@@ -1006,6 +1190,11 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
    }
   },
   "1:5349": {
@@ -1025,7 +1214,22 @@
     }
    ],
    "clips": true,
-   "radius": 174.72
+   "radius": 174.72,
+   "item": {
+    "w": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     48.92,
+     0,
+     48.92,
+     0
+    ],
+    "gap": 17.47,
+    "main": "CENTER",
+    "cross": "CENTER"
+   }
   },
   "I1:5349;40:192": {
    "name": "Frame 36",
@@ -1035,7 +1239,20 @@
    "x": 327.14,
    "y": 2044.92,
    "w": 436.72,
-   "h": 34.94
+   "h": 34.94,
+   "item": {
+    "w": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     17.47,
+     87.36,
+     17.47,
+     87.36
+    ],
+    "gap": 17.47
+   }
   },
   "I1:5349;40:193": {
    "name": "Shop Now",
@@ -1064,6 +1281,10 @@
     "valign": "CENTER",
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "1:5350": {
@@ -1121,7 +1342,23 @@
      "opacity": 0.7,
      "blend": "LIGHTEN"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 31.62,
+    "grows": true,
+    "exact": true
+   }
   },
   "I1:5350;12939:25706": {
    "name": "CTA UP ",
@@ -1152,6 +1389,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "27:4310": {
@@ -1169,7 +1409,24 @@
      "type": "SOLID",
      "color": "#FFFFFF"
     }
-   ]
+   ],
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     75,
+     0,
+     105,
+     0
+    ],
+    "gap": 40,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "27:4311": {
    "name": "Frame 2644",
@@ -1179,7 +1436,25 @@
    "x": 263.33,
    "y": 1926.62,
    "w": 673.33,
-   "h": 1116
+   "h": 1116,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     35,
+     0,
+     35,
+     0
+    ],
+    "gap": 40,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "27:4312": {
    "name": "Frame 2414",
@@ -1189,7 +1464,23 @@
    "x": 263.33,
    "y": 1961.62,
    "w": 673.33,
-   "h": 322
+   "h": 322,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 40,
+    "grows": true,
+    "exact": true
+   }
   },
   "27:4313": {
    "name": "Variant Image",
@@ -1249,7 +1540,23 @@
    "x": 263.33,
    "y": 2323.62,
    "w": 673.33,
-   "h": 322
+   "h": 322,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "27:4316": {
    "name": "Frame 2415",
@@ -1259,7 +1566,23 @@
    "x": 263.33,
    "y": 2323.62,
    "w": 673.33,
-   "h": 322
+   "h": 322,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 40,
+    "grows": true,
+    "exact": true
+   }
   },
   "27:4317": {
    "name": "Variant Image",
@@ -1319,7 +1642,23 @@
    "x": 263.33,
    "y": 2685.62,
    "w": 673.33,
-   "h": 322
+   "h": 322,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "27:4320": {
    "name": "Frame 2415",
@@ -1329,7 +1668,23 @@
    "x": 263.33,
    "y": 2685.62,
    "w": 673.33,
-   "h": 322
+   "h": 322,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 40,
+    "grows": true,
+    "exact": true
+   }
   },
   "27:4321": {
    "name": "Variant Image",
@@ -1396,7 +1751,25 @@
      "type": "SOLID",
      "color": "#FFFFFF"
     }
-   ]
+   ],
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     75,
+     0,
+     75,
+     0
+    ],
+    "gap": 103,
+    "main": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "27:4324": {
    "name": "Email Buttons_v2",
@@ -1454,7 +1827,23 @@
      "opacity": 0.7,
      "blend": "LIGHTEN"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 32,
+    "grows": true,
+    "exact": true
+   }
   },
   "I27:4324;14169:7748": {
    "name": "CTA UP ",
@@ -1485,6 +1874,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "1:5507": {
@@ -1522,7 +1914,23 @@
    "x": 79,
    "y": 3468.62,
    "w": 394,
-   "h": 71
+   "h": 71,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0.42
+    ],
+    "tail": -0.42,
+    "grows": true,
+    "exact": true
+   }
   },
   "I1:5507;5256:8039": {
    "name": "Backcountry_Horizontal_White",
@@ -2018,7 +2426,23 @@
    "y": 3478.62,
    "w": 50,
    "h": 50,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "I1:5507;5256:7983": {
    "name": "Vector",
@@ -2047,7 +2471,23 @@
    "y": 3478.62,
    "w": 50,
    "h": 50,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "I1:5507;5256:7985": {
    "name": "Vector",

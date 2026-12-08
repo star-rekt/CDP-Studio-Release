@@ -151,6 +151,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5652": {
@@ -161,7 +164,23 @@
    "x": 104,
    "y": 387,
    "w": 872,
-   "h": 295
+   "h": 295,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 20,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5653": {
    "name": "Header",
@@ -190,6 +209,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5654": {
@@ -219,6 +241,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   }
  },

@@ -11,7 +11,7 @@ import type { SheetAsset } from '../../../../../sheet/types';
 import { Ground } from '../../../../../edit/Editable';
 import { Picture } from '../../../../../edit/Picture';
 import { ZONE_LIST, photoFor } from '../../../../../model/compose';
-import { FigmaLayers, useBand, FigmaText, type Slot } from '../../../../../render/figma/FigmaLayers';
+import { FigmaLayers, useBand, useFrameHeight, FigmaText, type Slot } from '../../../../../render/figma/FigmaLayers';
 import { cropOf, type FigmaLayout } from '../../../../../render/figma/layout';
 import board from './layout.json';
 import { NUDGE } from './nudges';
@@ -36,7 +36,7 @@ export function Bc260345Story3_2094_5600({ asset }: { asset: SheetAsset }) {
   // data-figma-compiled: the studio's Figma export reads a compiled board's way (toLayers).
   // In an email built of sections, one band of the board (FigmaBand), not a sheet of its own.
   const band = useBand();
-  return <Ground id={`${id}/fill`} className={band ? 'band' : 'sheet'} data-export-name={band?.name} data-figma-compiled="" style={{ width: w, height: band?.height ?? h, position: 'relative', overflow: 'hidden', background: '#fff' }}>
+  return <Ground id={`${id}/fill`} className={band ? 'band' : 'sheet'} data-export-name={band?.name} data-figma-compiled="" style={{ width: w, height: useFrameHeight(layout, band?.height ?? h), position: 'relative', overflow: 'hidden', background: '#fff' }}>
     <Picture id={`${id}/photo`} zone={zone} initialSrc={photo?.src} slot focus={crop?.focus}
       initialScale={crop?.initialScale} initialRotate={crop?.rotate} initialCrop={layout.frame.crop}
       style={{ position: 'absolute', inset: 0 }} />

@@ -14,13 +14,136 @@
  *  `nudges` are per-layer corrections the lab's fix loop found to match
  *  Figma's render (dx/dy px; for text ls: letter spacing px, fs: size
  *  factor, lh: line height px). NudgeOverride lets the lab try one live. */
-import { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
+import { Children, createContext, Fragment, isValidElement, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Editable } from '../../edit/Editable';
 import { Media } from '../../edit/Media';
 import { useEdits, textOf, moveOf, sizeOf as scaleOf, rotOf } from '../../edit/store';
 import { CopyBlock } from '../../edit/autoPlace';
 import { boardFit } from '../../model/textContracts';
 import { placeIn, typeOf, shadowFilter, type FigmaLayer, type FigmaLayout, type FigmaPaint } from './layout';
+
+/** Figma's auto layout drawn as flow (the user, 2026-12-07): a layer in an auto-layout frame takes its place in a
+ *  flexbox row or column -- its padding, gap and alignment -- instead of a fixed spot, so copy that grows pushes
+ *  what comes after it. Off until its gate passes (scripts/check-flow.mjs: every layer where it was, ±1 px, on
+ *  every board); `?flow=1` turns it on for that check. */
+export const FlowOn = createContext(false);
+const JUSTIFY = { CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between' } as const;
+const ALIGN = { CENTER: 'center', MAX: 'flex-end', BASELINE: 'baseline' } as const;
+/** A layer flows when its parent has auto layout, it isn't placed absolutely in it, and the parent is upright
+ *  (a turned or mirrored auto-layout frame keeps its children where the board has them). */
+const flows = (on: boolean, l: FigmaLayer, parent: FigmaLayer | null): boolean =>
+  on && !!parent?.flow && !l.item?.abs && !parent.turn && !parent.mirror;
+/** An auto-layout frame's own box: its children in a row or a column, with its padding and gap; mirrored (a flip of
+ *  this frame) by reversing a row, or aligning a column's children to the other side. */
+function flowBox(l: FigmaLayer, flipped: boolean, flowing: number): CSSProperties {
+  // A column by the template's own spacing: its children's margins place them (spacedCell).
+  if (l.flow!.gaps) return { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', boxSizing: 'border-box', padding: 0 };
+  const f = l.flow!, [t, r, b, lft] = f.pad, row = f.dir === 'H';
+  // Figma centres a lone child in a space-between row; CSS would put it at the start.
+  const main = f.main === 'SPACE_BETWEEN' && flowing === 1 ? 'CENTER' : f.main;
+  const cross = flipped && !row ? (f.cross === 'MAX' ? undefined : !f.cross ? 'MAX' : f.cross) : f.cross;
+  return { display: 'flex', flexDirection: row ? (flipped ? 'row-reverse' : 'row') : 'column', flexWrap: f.wrap !== undefined ? 'wrap' : 'nowrap',
+    // Space-between is Figma's auto spacing: its gap setting doesn't apply (CSS would add it, and overflow the row).
+    gap: f.wrap !== undefined ? `${f.wrap}px ${main === 'SPACE_BETWEEN' ? 0 : f.gap}px` : main === 'SPACE_BETWEEN' ? 0 : f.gap, boxSizing: 'border-box',
+    padding: `${t}px ${flipped ? lft : r}px ${b}px ${flipped ? r : lft}px`,
+    justifyContent: main ? JUSTIFY[main] : 'flex-start', alignItems: cross ? ALIGN[cross as keyof typeof ALIGN] : 'flex-start' };
+}
+/** The flex item a flowing layer sits in: its size along and across the row fixed, hugging what it holds (a text,
+ *  an auto-layout frame drawn from the board) or filling the row's room, as Figma sizes it. What the layer draws is
+ *  laid over it, every child in the one grid cell. A turned layer takes the room of its upright box. */
+/** Whether a band draws one of the frame's top-level layers: one the template cut gave it, or any other lying mostly in
+ *  it (half the band's height or the layer's, whichever is less, and more than a sliver) -- a frame the cut gave to the
+ *  section below that draws this one's background and photos. What lies outside the band is clipped. */
+export function inBand(layout: FigmaLayout, band: Band | null, id: string): boolean {
+  if (!band || band.blocks.includes(id)) return true;
+  const l = layout.layers[id]; if (!l?.visible) return false;
+  const [top, bottom] = extentOf(layout, id);
+  const over = Math.min(bottom, band.top + band.height) - Math.max(top, band.top);
+  return over > 40 && over >= Math.min(band.height, bottom - top) * 0.5;
+}
+/** How far down the board a layer draws: its own box, and, where it doesn't clip, its visible children's (a banner frame
+ *  whose photos hang up over the header above it). */
+const extents = new WeakMap<FigmaLayout, Map<string, [number, number]>>();
+function extentOf(layout: FigmaLayout, id: string): [number, number] {
+  let m = extents.get(layout);
+  if (!m) {
+    m = new Map(); extents.set(layout, m);
+    const kids = new Map<string, string[]>();
+    for (const [k, l] of Object.entries(layout.layers)) if (l.parent) kids.set(l.parent, [...(kids.get(l.parent) ?? []), k]);
+    const walk = (k: string): [number, number] => {
+      const l = layout.layers[k]; let top = l.y, bottom = l.y + l.h;
+      if (!l.clips) for (const c of kids.get(k) ?? []) if (layout.layers[c].visible) { const [t, b] = walk(c); top = Math.min(top, t); bottom = Math.max(bottom, b); }
+      m!.set(k, [top, bottom]); return [top, bottom];
+    };
+    for (const [k, l] of Object.entries(layout.layers)) if (!l.parent) walk(k);
+  }
+  return m.get(id) ?? [layout.layers[id].y, layout.layers[id].y + layout.layers[id].h];
+}
+
+/** A frame whose sections are stacked by its own auto layout (an email, a page), as the blocks a band draws stacked:
+ *  each block's room before it (the gap the template leaves, so every block lands where it does), what's left after
+ *  the last, and the blocks that keep their place (Figma's absolute ones, turned ones). Null when the frame isn't a
+ *  column, or its blocks don't follow one another down it. */
+function stackOf(layout: FigmaLayout, band: Band | null) {
+  const f = layout.frame.flow;
+  if (!f || f.dir !== 'V' || f.wrap !== undefined) return null;
+  const roots = Object.entries(layout.layers).filter(([, l]) => !l.parent).map(([id]) => id);
+  const top = roots.filter(id => !band || band.blocks.includes(id));
+  // (One lying in the band that the cut gave another section keeps its place, behind what flows.)
+  const extra = band ? roots.filter(id => !top.includes(id) && inBand(layout, band, id)) : [];
+  const flowing = top.filter(id => { const l = layout.layers[id]; return l.visible && !l.item?.abs && !l.turn; });
+  if (!flowing.length) return null;
+  const from = band?.top ?? 0, to = from + (band?.height ?? layout.size[1]);
+  const before: number[] = [];
+  let at = from;
+  // Exact, a fraction below zero included: a band's top and height are whole pixels and its blocks aren't (a block at
+  // 4507.2 in a band from 4507), so rounding these up would add a fraction a section and drift the page down.
+  for (const id of flowing) { const l = layout.layers[id]; if (l.y < at - 1) return null; before.push(l.y - at); at = l.y + l.h; }
+  // (Those the board stacks below the band's own blocks are drawn first, under them; the rest over them.)
+  const first = Math.min(...flowing.map(id => roots.indexOf(id)));
+  return { flowing, under: extra.filter(id => roots.indexOf(id) < first), loose: [...extra.filter(id => roots.indexOf(id) >= first), ...top.filter(id => !flowing.includes(id))], before, after: to - at };
+}
+
+/** A child's margins in a column laid out by the template's own spacing: its room before it (and after it, the last),
+ *  and its own inset from the column's left (mirrored when the column is flipped). */
+function spacedCell(l: FigmaLayer, id: string, holder: FigmaLayer, siblings: string[], flipped: boolean): CSSProperties | undefined {
+  const f = holder.flow;
+  if (!f?.gaps) return undefined;
+  const i = siblings.indexOf(id);
+  if (i < 0) return undefined;
+  return { marginTop: f.gaps[i] ?? 0, marginLeft: flipped ? holder.x + holder.w - l.x - l.w : l.x - holder.x,
+    ...(i === siblings.length - 1 ? { marginBottom: f.tail ?? 0 } : null) };
+}
+
+/** A frame's sheet height: in flow, what its stacked sections take (none set); otherwise the board's. */
+export function useFrameHeight(layout: FigmaLayout, fixed: number): number | undefined {
+  const on = useContext(FlowOn), band = useBand();
+  return on && stackOf(layout, band) ? undefined : fixed;
+}
+
+function cellStyle(l: FigmaLayer, parent: FigmaLayer, hugs: boolean): CSSProperties {
+  const row = parent.flow!.dir === 'H', it = l.item ?? {}, turned = !!l.turn;
+  const along = row ? it.w : it.h, across = row ? it.h : it.w;
+  // A turned layer is centred in its room, as Figma turns it about its centre: its upright box when fixed, the row's
+  // room when it fills.
+  // (Its grid track held to the cell's own size: a track sized by the layer's unturned length -- a 115 px line turned
+  // upright in a 4 px room -- would centre it 55 px off.)
+  const s: CSSProperties = { position: 'relative', flexShrink: 0, display: 'grid', boxSizing: 'border-box',
+    ...(turned ? { placeItems: 'center', gridTemplateColumns: '100%', gridTemplateRows: '100%' } : null) };
+  // A fixed height is a least for a text (its slot grows it when its words need more room, FigmaText) and for an
+  // auto-layout frame drawn from the board (it grows round what it holds): words never spill out of their box.
+  const fix = (axis: 'w' | 'h', how?: string) => { if ((how === 'HUG' || (axis === 'h' && l.flow?.exact)) && hugs && !turned) return; if (axis === 'w') s.width = l.w;
+    else if (!turned && ((l.type === 'TEXT' && l.text?.resize !== 'TRUNCATE') || (l.flow?.grows && hugs))) s.minHeight = l.h; else s.height = l.h; };
+  if (along === 'FILL' || it.grow) { s.flex = '1 1 0'; if (row) s.minWidth = 0; else s.minHeight = 0; }
+  else fix(row ? 'w' : 'h', along);
+  if (across === 'FILL' || it.stretch) {
+    // Stretched across the row -- and never smaller than its own box when what it holds can't size it (a button's
+    // mover holds its pill out of flow): Figma sizes a hugging row by such a child's own height.
+    s.alignSelf = 'stretch';
+    if (!hugs || turned) { if (row) s.minHeight = l.h; else s.minWidth = l.w; }
+  } else fix(row ? 'h' : 'w', across);
+  return s;
+}
 
 export type Nudge = { dx?: number; dy?: number; ls?: number; fs?: number; lh?: number };
 /** A slot: what to draw for a layer, given its placed box (its parent's px,
@@ -126,9 +249,24 @@ const grained = (l: FigmaLayer, layout: FigmaLayout, look: CSSProperties, run: R
  *  contract from the board layer (boardFit), the brief's copy or the
  *  board's own. A run styled apart on the board (a bold code word) is its
  *  own field, keeping that style -- an editable field is plain text. */
+/** Fitted again once the page's fonts are in: a fit measures its words in the board's font, and measured before that
+ *  font arrives it measured a stand-in (a label set at 15 px on one load, 14 on the next). */
+function useFontsIn() {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts) return;
+    let live = true;
+    const again = () => { if (live) bump(n => n + 1); };
+    document.fonts.addEventListener('loadingdone', again);
+    void document.fonts.ready.then(again);
+    return () => { live = false; document.fonts.removeEventListener('loadingdone', again); };
+  }, []);
+}
+
 export function FigmaText({ l, box, nudge, id, text, contract, layout }: { l: FigmaLayer; box: CSSProperties & { width: number };
   nudge: Nudge; id: string; text: string; contract: string; layout: FigmaLayout }) {
   const { edits } = useEdits();
+  useFontsIn();
   const band = useBand();
   if (band?.heading && band.title && layout.layers[band.title] === l) text = band.heading;
   const t = l.text!, board = t.chars.replace(/\u2028/g, '\n');
@@ -140,13 +278,30 @@ export function FigmaText({ l, box, nudge, id, text, contract, layout }: { l: Fi
     // A paragraph (a fixed-width box the board's own copy wraps in) wraps at
     // the board's size instead: fitted as one line, a sentence shrank to 40%.
     const live = textOf(edits, id, text);
+    // In flow (auto layout), new words grow the box the way Figma's auto-resize does -- a wrapping text down, a
+    // hugging one both ways -- and push what follows; the board's own words keep the board's box.
+    // A box Figma keeps a fixed height (a product name set in two lines' room) holds at least that room and grows down
+    // past it rather than letting the words spill over what follows: fixed text boxes are what make copy overlap.
+    if (box.position === 'relative' && live.trim() !== board.trim()) {
+      if (t.resize === 'WIDTH_AND_HEIGHT') box = { ...box, width: undefined as unknown as number, height: undefined as unknown as number };
+      else if (t.resize === 'HEIGHT') box = { ...box, height: undefined as unknown as number };
+      else if (t.resize !== 'TRUNCATE') box = { ...box, height: undefined as unknown as number, minHeight: l.h };
+    }
     const paragraph = t.resize !== undefined && t.resize !== 'WIDTH_AND_HEIGHT' && l.h > t.lineHeight * 1.5;
     const fitted = live.split('\n').map(line => boardFit(line, contract, l)).reduce((a, b) => b.fontSize < a.fontSize ? b : a);
     const fit = paragraph ? { ...fitted, fontSize: t.size } : fitted;
     const look = textLook(l, fit.fontSize, nudge, box.width);
+    // Figma's truncate: a box set to truncate keeps its lines and ends the last with "…" (a product tile's name), never
+    // spilling out of it.
+    if (t.resize === 'TRUNCATE') {
+      const lines = Math.max(1, Math.round(l.h / (t.lineHeight || l.h)));
+      Object.assign(look, lines === 1 ? { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: box.width }
+        : { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines, overflow: 'hidden' });
+    }
     // A paragraph in the email's content (not its nav, footer or subject band) is its body copy, named so in the Copy panel.
     const body = paragraph && !['nav', 'footer', 'notes'].includes((band as { kind?: string } | null)?.kind ?? '');
-    return <div style={textBox(l, box)} {...nudgeOf(nudge)} data-role={body ? 'body' : contract.replace(/^lab\./, '')}>
+    // data-wraps: a text the board sets on more than one line, which grows down with longer words (check-grow holds flow to it).
+    return <div style={textBox(l, box)} {...nudgeOf(nudge)} data-role={body ? 'body' : contract.replace(/^lab\./, '')} data-wraps={paragraph ? '' : undefined}>
       {/* A paragraph is checked by its lines (the Copy panel's block measure: as many as the board's box has), not as one
           line -- measured as one, the board's own two-line sentence read "Too long, would shrink to 47%". */}
       {grained(l, layout, look, <Editable id={id} fit={paragraph ? undefined : fit.contract} style={{ ...look, pointerEvents: 'auto' }}>{text}</Editable>, live)}
@@ -210,31 +365,82 @@ export function FigmaStroke({ l, box }: { l: FigmaLayer; box: CSSProperties }) {
       : { outline: `${s.weight}px solid ${s.color}`, outlineOffset: s.align === 'CENTER' ? -s.weight / 2 : 0 }) }} />;
 }
 
-function Layer({ id, layout, kids, slots, nudges, plain, bare }: { id: string; layout: FigmaLayout; kids: Map<string | null, string[]>;
+function Layer({ id, layout, kids, slots, nudges, plain, bare, celled, root }: { id: string; layout: FigmaLayout; kids: Map<string | null, string[]>;
   slots: Record<string, Slot>; nudges: Record<string, Nudge>;
   /** Draw this layer as the board has it, whatever its slot. */
   plain?: boolean;
   /** Without its own fill and stroke: what's in it, over a slot that draws its shape (a pill). */
-  bare?: boolean }) {
+  bare?: boolean;
+  /** Already in its flow cell (its slot's): drawn at the cell's corner, not in a cell of its own. */
+  celled?: boolean;
+  /** One of the frame's stacked sections (stackOf): its cell's room before it and its inset from the frame's left. */
+  root?: CSSProperties }) {
   const flip = useContext(FlipCtx);
+  const flowOn = useContext(FlowOn);
   const l = layout.layers[id];
   if (!l.visible) return null;
   const parent = l.parent ? layout.layers[l.parent] : null;
-  const placed = placeIn(l, parent) as CSSProperties & { width: number; height: number };
-  // Mirrored at this level: its place across its parent's width (the frame's at the top).
-  if (flip && (flip === 'frame' ? !l.parent : l.parent === flip) && typeof placed.left === 'number')
+  // In flow: in a cell of its parent's, or of the frame's stack -- or already in one (its slot's, drawing it from the board).
+  const inFlow = !!root || !!celled || flows(flowOn, l, parent);
+  // The parent its cell sits in: the frame itself, for a stacked section.
+  const holder = root || (celled && !parent) ? { ...l, x: 0, y: 0, w: layout.size[0], h: layout.size[1], flow: layout.frame.flow, turn: undefined, mirror: undefined, parent: null } as FigmaLayer : parent;
+  // In flow: drawn in its cell, at the cell's corner -- turned inside its upright box when it's turned.
+  const placed = (inFlow ? { ...placeIn(l, { ...l, turn: holder!.turn, mirror: holder!.mirror }), position: 'relative',
+    // Turned: centred by its cell (cellStyle), not offset into it.
+    ...(l.turn ? { left: undefined, top: undefined } : null) } : placeIn(l, parent)) as
+    CSSProperties & { width: number; height: number };
+  // Mirrored at this level: its place across its parent's width (the frame's at the top). A flowing layer is
+  // mirrored by its parent's flow instead (flowBox).
+  if (!inFlow && flip && (flip === 'frame' ? !l.parent : l.parent === flip) && typeof placed.left === 'number')
     placed.left = (parent ? parent.w : layout.size[0]) - placed.left - placed.width;
+  // Its cell in its parent's flow: hugging what it holds where that can size it -- a text (its slot sets the board's
+  // own words at the board's box, and lets new words grow) or an auto-layout frame drawn from the board; a slot that
+  // draws a frame (a button's mover) keeps the board's size.
+  // `fills`: a slot drawing its board layer straight into the cell (a backdrop: its photo, then the frame's words and
+  // pictures over it) -- the cell takes the frame's height, and the slot's own photo and outline fill it (.fl-fill).
+  const cell = (what: ReactNode, fills = false) => inFlow && !celled
+    ? <div data-layer={id} className={fills ? 'fl-cell fl-fill' : 'fl-cell'} style={{ ...cellStyle(l, holder!, l.type === 'TEXT' || (!!l.flow && (!(slots[id] && !plain) || fills))),
+        ...(holder && !root ? spacedCell(l, id, holder, (kids.get(holder === parent ? l.parent : null) ?? []).filter(k => layout.layers[k].visible && !layout.layers[k].item?.abs), flip === l.parent) : null),
+        ...root }}>{what}</div>
+    : what;
   const nudge = nudges[id] ?? {};
   const move = nudge.dx || nudge.dy ? ` translate(${nudge.dx ?? 0}px, ${nudge.dy ?? 0}px)` : '';
   const box = { ...placed, transform: `${placed.transform ?? ''}${move}` || undefined };
   const filter = [l.blur ? `blur(${l.blur / 2}px)` : '', shadowFilter(l) ?? ''].filter(Boolean).join(' ') || undefined;
   // A slot draws in the layer's place with the layer's own effects (a headline's shadow).
-  if (slots[id] && !plain) return <>{slots[id](l, { ...box, opacity: l.opacity, mixBlendMode: blendOf(l.blend), filter }, nudge,
-    how => <Layer id={id} layout={layout} kids={kids} slots={slots} nudges={nudges} plain bare={how?.bare} />)}</>;
+  if (slots[id] && !plain) {
+    const drawn = slots[id](l, { ...box, opacity: l.opacity, mixBlendMode: blendOf(l.blend), filter }, nudge,
+      how => <Layer id={id} layout={layout} kids={kids} slots={slots} nudges={nudges} plain bare={how?.bare} celled={inFlow} />);
+    // A slot that draws nothing (a layer the template takes out: another product's colour swatches) gives up its
+    // room in flow, as a hidden layer does in Figma's auto layout, so what follows closes up -- all but the room it kept
+    // below what it holds, which was the spacing before what follows (the swatches' 75 px above the buttons).
+    if (drawn !== null && drawn !== undefined && drawn !== false) {
+      const parts = isValidElement(drawn) && drawn.type === Fragment ? Children.toArray((drawn.props as { children?: ReactNode }).children) : [drawn];
+      return cell(drawn, !!l.flow && parts.some(c => isValidElement(c) && c.type === Layer));
+    }
+    if (!inFlow || celled || holder?.flow?.dir !== 'V') return null;
+    const inside = (kids.get(id) ?? []).map(k => layout.layers[k]).filter(k => k.visible);
+    const below = inside.length ? l.y + l.h - Math.max(...inside.map(k => k.y + k.h)) : 0;
+    return below > 0.5 ? <div data-layer={id} data-taken-out="" style={{ height: below, flexShrink: 0, ...(root ?? spacedCell(l, id, holder, (kids.get(l.parent) ?? []).filter(k => layout.layers[k].visible && !layout.layers[k].item?.abs), flip === l.parent)) }} />
+      // Nothing kept: a marker only, taking no room (the flow gate reads where a section closed up).
+      : <i data-layer={id} data-taken-out="" hidden />;
+  }
 
   const w = placed.width, h = placed.height;
   const style: CSSProperties = { ...box, opacity: l.opacity, mixBlendMode: blendOf(l.blend), filter,
     borderRadius: l.radius, overflow: l.clips ? 'hidden' : undefined, pointerEvents: 'none' };
+  // An upright auto-layout frame lays its children out in flow, and hugs them where Figma has it hug (an empty one
+  // keeps its size: there's nothing to hug).
+  if (flowOn && l.flow && !l.turn && !l.mirror && l.type !== 'TEXT') {
+    const shown = (kids.get(id) ?? []).filter(k => layout.layers[k].visible);
+    Object.assign(style, flowBox(l, flip === id, shown.filter(k => !layout.layers[k].item?.abs).length));
+    if (shown.length) {
+      if (l.item?.w === 'HUG') style.width = 'max-content';
+      // Its height: what it holds when it hugs; otherwise the board's, at least -- grown when longer words need more.
+      if (l.item?.h === 'HUG' || (l.item?.h !== 'FILL' && l.flow?.exact && l.flow.dir === 'V')) style.height = undefined;
+      else if (l.item?.h !== 'FILL' && l.flow?.grows) { style.minHeight = style.height; style.height = undefined; }
+    } else style.padding = 0;  // nothing in it: it keeps its own size, padding or not (a 1 px divider with 8 px padding)
+  }
   // A boolean operation's children are its operands: Figma draws only the
   // result, in its own fill (a white bolt made of two gold halves).
   const children = l.type === 'BOOLEAN_OPERATION' ? []
@@ -251,28 +457,28 @@ function Layer({ id, layout, kids, slots, nudges, plain, bare }: { id: string; l
       return <span key={i} style={{ fontWeight: r.fontWeight as number, color: coloured ? r.fill as string : undefined,
         fontSize: r.fontSize ? (r.fontSize as number) * k : undefined }}>{chars.slice(from, cuts[i + 1])}</span>;
     }) : chars;
-    return <div style={textBox(l, style)} {...nudgeOf(nudge)}>
+    return cell(<div data-layer={id} style={textBox(l, style)} {...nudgeOf(nudge)}>
       {grained(l, layout, look, <div style={look}>{letters(true)}</div>, letters(false))}
-    </div>;
+    </div>);
   }
   if (l.path || l.stroke?.path || l.regions) {
     // A vector: its fills cut to its outline; its stroke, its stroke outline
     // filled. A line has a stroke outline and no fill outline (no area to fill).
-    return <div style={style}>
+    return cell(<div data-layer={id} style={style}>
       {paints.length > 0 && l.path && <div style={{ position: 'absolute', inset: 0, clipPath: `path(${l.evenodd ? 'evenodd, ' : ''}"${l.path}")` }}>{paints}</div>}
       {l.regions?.map((r, i) => <div key={i} style={{ position: 'absolute', inset: 0, background: r.fill, clipPath: `path("${r.path}")` }} />)}
       {l.stroke?.path && <div style={{ position: 'absolute', inset: 0, background: l.stroke.color, clipPath: `path("${l.stroke.path}")` }} />}
       {children}
-    </div>;
+    </div>);
   }
   // A box: its fills, its stroke on the board's side of the edge, then what's in it.
   const s = bare ? undefined : l.stroke;
   const edge: CSSProperties = s ? s.align === 'INSIDE' ? { boxShadow: `inset 0 0 0 ${s.weight}px ${s.color}` }
     : { outline: `${s.weight}px solid ${s.color}`, outlineOffset: s.align === 'CENTER' ? -s.weight / 2 : 0 } : {};
-  return <div style={{ ...style, ...edge }}>
+  return cell(<div data-layer={id} style={{ ...style, ...edge }}>
     {paints.length > 0 && <div style={{ position: 'absolute', inset: 0, borderRadius: l.radius, overflow: 'hidden' }}>{paints}</div>}
     {children}
-  </div>;
+  </div>);
 }
 
 export function FigmaLayers({ layout, slots = {}, nudges = {}, copy }: { layout: FigmaLayout;
@@ -283,12 +489,39 @@ export function FigmaLayers({ layout, slots = {}, nudges = {}, copy }: { layout:
   copy?: { id: string; layers: string[] } }) {
   const live = useContext(NudgeOverride);
   const band = useBand();
+  const flowOn = useContext(FlowOn), flip = useContext(FlipCtx);
   const { edits } = useEdits();
   const all = live ? { ...nudges, ...live } : nudges;
   const kids = new Map<string | null, string[]>();
   for (const [id, l] of Object.entries(layout.layers)) kids.set(l.parent, [...(kids.get(l.parent) ?? []), id]);
   const [w, h] = layout.size;
-  const top = (kids.get(null) ?? []).filter(id => !band || band.blocks.includes(id));
+  // (Drawn in the board's own order: one lying in the band that the cut gave another section stays behind or before
+  // what it was behind or before.)
+  const top = (kids.get(null) ?? []).filter(id => inBand(layout, band, id));
+  // In flow, an email's or a page's sections stacked: a block that grows pushes the next down, and the sheet (or the
+  // band) takes the height they take (useFrameHeight).
+  const stack = flowOn && !copy ? stackOf(layout, band) : null;
+  if (stack) {
+    const flipped = flip === 'frame';
+    return <>
+      {(layout.frame.paints ?? []).map((p, i) => <Paint key={i} p={p} layout={layout} w={w} h={band?.height ?? h} />)}
+      {/* What the board stacks under the band's own blocks, in its place. */}
+      {stack.under.length > 0 && <div style={{ position: 'absolute', left: 0, right: 0, top: -(band?.top ?? 0), height: h, pointerEvents: 'none' }}>
+        {stack.under.map(id => <Layer key={id} id={id} layout={layout} kids={kids} slots={slots} nudges={all} />)}
+      </div>}
+      {/* The room before each block and after the last as margins, which (unlike padding) can be a fraction below zero. */}
+      <div data-figma-layers style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', pointerEvents: 'none' }}>
+        {stack.flowing.map((id, i) => { const l = layout.layers[id];
+          return <Layer key={id} id={id} layout={layout} kids={kids} slots={slots} nudges={all}
+            root={{ marginTop: stack.before[i], marginLeft: flipped ? w - l.x - l.w : l.x,
+              ...(i === stack.flowing.length - 1 ? { marginBottom: stack.after } : null) }} />; })}
+        {/* The blocks that keep their place, at the board's spot from the band's top. */}
+        {stack.loose.length > 0 && <div style={{ position: 'absolute', left: 0, right: 0, top: -(band?.top ?? 0), height: h, pointerEvents: 'none' }}>
+          {stack.loose.map(id => <Layer key={id} id={id} layout={layout} kids={kids} slots={slots} nudges={all} />)}
+        </div>}
+      </div>
+    </>;
+  }
   return <>
     {(layout.frame.paints ?? []).map((p, i) => <Paint key={i} p={p} layout={layout} w={w} h={band?.height ?? h} />)}
     {/* The layers, apart from the frame's own background: the lab hides

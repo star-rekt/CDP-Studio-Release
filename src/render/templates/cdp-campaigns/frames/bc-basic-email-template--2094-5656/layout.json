@@ -15,7 +15,18 @@
     "type": "SOLID",
     "color": "#FFFFFF"
    }
-  ]
+  ],
+  "flow": {
+   "dir": "V",
+   "pad": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "gap": 0,
+   "cross": "CENTER"
+  }
  },
  "layers": {
   "2094:5657": {
@@ -33,7 +44,22 @@
      "type": "SOLID",
      "color": "#CACACA"
     }
-   ]
+   ],
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5658": {
    "name": "Group 2633",
@@ -43,7 +69,23 @@
    "x": 0,
    "y": 0,
    "w": 1200,
-   "h": 235
+   "h": 235,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5659": {
    "name": "Frame 2416",
@@ -53,7 +95,24 @@
    "x": 0,
    "y": 0,
    "w": 1200,
-   "h": 235
+   "h": 235,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     35,
+     50,
+     35,
+     50
+    ],
+    "gap": 10,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5660": {
    "name": "Sender Name: Backcountry  SL: The HAWK has landed 🦅🏂 Preview: The Cardiff Snowcraft HAWK, now available",
@@ -82,6 +141,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5661": {
@@ -557,6 +619,9 @@
       }
      }
     ]
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5672": {
@@ -922,7 +987,24 @@
    "x": 80,
    "y": 708,
    "w": 1048,
-   "h": 338
+   "h": 338,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0,
+     21
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5688": {
    "name": "New Arrival",
@@ -982,6 +1064,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "TITLE"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5690": {
@@ -1253,7 +1338,23 @@
      "opacity": 0.7,
      "blend": "LIGHTEN"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 32,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2094:5702;12919:25644": {
    "name": "CTA UP ",
@@ -1284,6 +1385,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5706": {
@@ -1374,7 +1478,24 @@
    "x": 80,
    "y": 708,
    "w": 1048,
-   "h": 338
+   "h": 338,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0,
+     21
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5711": {
    "name": "New Arrival",
@@ -1434,6 +1555,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "TITLE"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5713": {
@@ -1705,7 +1829,23 @@
      "opacity": 0.7,
      "blend": "LIGHTEN"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 32,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2094:5725;12919:25644": {
    "name": "CTA UP ",
@@ -1736,6 +1876,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5729": {
@@ -1826,7 +1969,24 @@
    "x": 80,
    "y": 708,
    "w": 1048,
-   "h": 338
+   "h": 338,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0,
+     21
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5734": {
    "name": "New Arrival",
@@ -1886,6 +2046,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "TITLE"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5736": {
@@ -2157,7 +2320,23 @@
      "opacity": 0.7,
      "blend": "LIGHTEN"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 32,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2094:5748;12919:25644": {
    "name": "CTA UP ",
@@ -2188,6 +2367,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5752": {
@@ -2278,7 +2460,24 @@
    "x": 80,
    "y": 708,
    "w": 1048,
-   "h": 338
+   "h": 338,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0,
+     21
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5757": {
    "name": "New Arrival",
@@ -2338,6 +2537,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "TITLE"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5759": {
@@ -2609,7 +2811,23 @@
      "opacity": 0.7,
      "blend": "LIGHTEN"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 32,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2094:5771;12919:25644": {
    "name": "CTA UP ",
@@ -2640,6 +2858,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5772": {
@@ -2657,7 +2878,24 @@
      "type": "SOLID",
      "color": "#FFFFFF"
     }
-   ]
+   ],
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     80,
+     0,
+     40,
+     0
+    ],
+    "gap": 10,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5773": {
    "name": "The Cardiff Snowcraft HAWK pairs hard-charging precision with a playful streak. It’s stable at speed and nimble through turns, with plenty of float in powder and a forgiving feel for butters and switch laps. Designed in Utah and made in Canada using renewable energy and regionally sourced wood.",
@@ -2686,6 +2924,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5774": {
@@ -2704,7 +2945,24 @@
      "color": "#FFFFFF"
     }
    ],
-   "clips": true
+   "clips": true,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     80,
+     0
+    ],
+    "gap": 10,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5775": {
    "name": "Email Buttons",
@@ -2722,7 +2980,23 @@
      "type": "SOLID",
      "color": "#121212"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 31.62,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2094:5775;13698:4827": {
    "name": "CTA UP ",
@@ -2753,6 +3027,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5776": {
@@ -2763,7 +3040,23 @@
    "x": 34,
    "y": 2855.62,
    "w": 1132,
-   "h": 1423
+   "h": 1423,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     16.87
+    ],
+    "tail": 50.86,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5777": {
    "name": "Group 3421",
@@ -3250,7 +3543,23 @@
      "opacity": 0.7,
      "blend": "LIGHTEN"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     31.22
+    ],
+    "tail": 31.78,
+    "grows": true,
+    "exact": true
+   }
   },
   "I2094:5790;14169:7748": {
    "name": "CTA UP ",
@@ -3281,6 +3590,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5791": {
@@ -3291,7 +3603,26 @@
    "x": 0,
    "y": 4278.62,
    "w": 1200,
-   "h": 636.56
+   "h": 636.56,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     15
+    ],
+    "tail": 15,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5792": {
    "name": "Secondary_ski n snow on sale",
@@ -3345,6 +3676,22 @@
     "color": "#171717",
     "weight": 16.04,
     "align": "INSIDE"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     137.44
+    ],
+    "tail": 137.16,
+    "grows": true,
+    "exact": true
    }
   },
   "2094:5793": {
@@ -3454,6 +3801,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5798": {
@@ -3568,6 +3918,10 @@
     "valign": "TOP",
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5800": {
@@ -3578,7 +3932,23 @@
    "x": 699.52,
    "y": 4715.02,
    "w": 189.61,
-   "h": 48
+   "h": 48,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 9.43,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "I2094:5800;21914:5981": {
    "name": "SHOP NOW",
@@ -3609,6 +3979,10 @@
     "trim": false,
     "case": "UPPER",
     "decoration": "UNDERLINE"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "I2094:5800;21914:5982": {
@@ -3637,7 +4011,22 @@
    "x": 0,
    "y": 4915.19,
    "w": 1200,
-   "h": 884.1
+   "h": 884.1,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 14,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5802": {
    "name": "div",
@@ -3654,7 +4043,23 @@
      "type": "SOLID",
      "color": "#121212"
     }
-   ]
+   ],
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5803": {
    "name": "div",
@@ -3664,7 +4069,25 @@
    "x": 0,
    "y": 4915.19,
    "w": 1200,
-   "h": 341.72
+   "h": 341.72,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     64,
+     80,
+     52,
+     80
+    ],
+    "gap": 47.99,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5804": {
    "name": "Group 795",
@@ -3748,7 +4171,24 @@
    "x": 288.99,
    "y": 4979.19,
    "w": 831.01,
-   "h": 225.72
+   "h": 225.72,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "grow": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 14,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5810": {
    "name": "Group",
@@ -3914,7 +4354,24 @@
    "x": 288.99,
    "y": 5048.91,
    "w": 831.01,
-   "h": 44
+   "h": 44,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5821": {
    "name": "Earn 10% cash back on all purchases",
@@ -3943,6 +4400,11 @@
     "valign": "CENTER",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
    }
   },
   "2094:5822": {
@@ -3953,7 +4415,18 @@
    "x": 288.99,
    "y": 5106.91,
    "w": 520,
-   "h": 31
+   "h": 31,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     6,
+     0
+    ],
+    "gap": 0,
+    "grows": true
+   }
   },
   "2094:5823": {
    "name": "Plus free 2-day shipping, a personal Gearhead® concierge & so much more",
@@ -3991,6 +4464,9 @@
       }
      }
     ]
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2094:5824": {
@@ -4009,7 +4485,23 @@
      "color": "#B68B2D"
     }
    ],
-   "radius": 4
+   "radius": 4,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     13,
+     26,
+     13,
+     26
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5825": {
    "name": "Join Summit club+",
@@ -4039,6 +4531,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5826": {
@@ -4066,7 +4562,24 @@
    "x": 0,
    "y": 5257.91,
    "w": 1200,
-   "h": 222
+   "h": 222,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     44,
+     75,
+     44,
+     75
+    ],
+    "gap": 35,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5828": {
    "name": "div",
@@ -4081,6 +4594,18 @@
     "color": "#FFFFFF33",
     "weight": 1,
     "align": "INSIDE"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     33,
+     0,
+     10
+    ],
+    "gap": 18,
+    "cross": "CENTER",
+    "grows": true
    }
   },
   "2094:5829": {
@@ -4102,7 +4627,24 @@
    "y": 5331.41,
    "w": 80.22,
    "h": 75,
-   "clips": true
+   "clips": true,
+   "item": {
+    "w": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5831": {
    "name": "8d1804ad-7fb0-4419-a46f-40edb2d8c7b2",
@@ -4113,7 +4655,23 @@
    "y": 5331.41,
    "w": 80.22,
    "h": 75,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0.37,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5832": {
    "name": "Clip path group",
@@ -4133,7 +4691,23 @@
    "x": 85,
    "y": 5331.41,
    "w": 80.19,
-   "h": 74.63
+   "h": 74.63,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5834": {
    "name": "Vector",
@@ -4207,7 +4781,22 @@
    "x": 185,
    "y": 5336.91,
    "w": 246,
-   "h": 63
+   "h": 63,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 5,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5839": {
    "name": "div",
@@ -4217,7 +4806,24 @@
    "x": 185,
    "y": 5336.91,
    "w": 246,
-   "h": 29
+   "h": 29,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5840": {
    "name": "15% off your next order",
@@ -4247,6 +4853,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5841": {
@@ -4257,7 +4867,23 @@
    "x": 185,
    "y": 5370.91,
    "w": 215,
-   "h": 29
+   "h": 29,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 10,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5842": {
    "name": "sign up for texts",
@@ -4287,6 +4913,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5843": {
@@ -4320,6 +4950,18 @@
     "color": "#FFFFFF33",
     "weight": 1,
     "align": "INSIDE"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     33,
+     0,
+     0
+    ],
+    "gap": 18,
+    "cross": "CENTER",
+    "grows": true
    }
   },
   "2094:5845": {
@@ -4341,7 +4983,24 @@
    "y": 5333.91,
    "w": 81.55,
    "h": 70,
-   "clips": true
+   "clips": true,
+   "item": {
+    "w": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5847": {
    "name": "88c05a40-5b9c-4859-9b09-34dc25b41a04",
@@ -4352,7 +5011,23 @@
    "y": 5333.91,
    "w": 81.55,
    "h": 70,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0.41,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5848": {
    "name": "Clip path group",
@@ -4372,7 +5047,23 @@
    "x": 499,
    "y": 5333.91,
    "w": 81.34,
-   "h": 69.59
+   "h": 69.59,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5850": {
    "name": "Vector",
@@ -4572,7 +5263,22 @@
    "x": 599,
    "y": 5336.91,
    "w": 205,
-   "h": 63
+   "h": 63,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 5,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5862": {
    "name": "div",
@@ -4582,7 +5288,24 @@
    "x": 599,
    "y": 5336.91,
    "w": 205,
-   "h": 29
+   "h": 29,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5863": {
    "name": "Ask The Experts",
@@ -4612,6 +5335,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5864": {
@@ -4622,7 +5349,23 @@
    "x": 599,
    "y": 5370.91,
    "w": 215,
-   "h": 29
+   "h": 29,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 10,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5865": {
    "name": "Talk to a Gearhead®",
@@ -4661,6 +5404,10 @@
      }
     ],
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5866": {
@@ -4689,7 +5436,19 @@
    "x": 870,
    "y": 5301.91,
    "w": 335,
-   "h": 134
+   "h": 134,
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 18,
+    "cross": "CENTER",
+    "grows": true
+   }
   },
   "2094:5868": {
    "name": "Group 3217",
@@ -4710,7 +5469,24 @@
    "y": 5333.91,
    "w": 46.67,
    "h": 70,
-   "clips": true
+   "clips": true,
+   "item": {
+    "w": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5870": {
    "name": "c98e0361-a984-44d4-8bba-7b5c357e2eb6",
@@ -4721,7 +5497,23 @@
    "y": 5333.91,
    "w": 46.67,
    "h": 70,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0
+    ],
+    "tail": -0.65,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5871": {
    "name": "Mask group",
@@ -4805,7 +5597,23 @@
    "x": 938.33,
    "y": 5337.41,
    "w": 181,
-   "h": 63
+   "h": 63,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 5,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5877": {
    "name": "div",
@@ -4815,7 +5623,24 @@
    "x": 938.33,
    "y": 5337.41,
    "w": 181,
-   "h": 29
+   "h": 29,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5878": {
    "name": "Gear up in person",
@@ -4845,6 +5670,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5879": {
@@ -4855,7 +5684,24 @@
    "x": 938.33,
    "y": 5371.41,
    "w": 163,
-   "h": 29
+   "h": 29,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 10,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5880": {
    "name": "Find Your store",
@@ -4885,6 +5731,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5881": {
@@ -4930,7 +5780,26 @@
    "x": 0,
    "y": 5480.91,
    "w": 1200,
-   "h": 121
+   "h": 121,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     44,
+     80,
+     44,
+     80
+    ],
+    "gap": 44,
+    "wrap": 0,
+    "main": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5884": {
    "name": "a.bc-cta",
@@ -4940,7 +5809,24 @@
    "x": 95.5,
    "y": 5524.91,
    "w": 107,
-   "h": 33
+   "h": 33,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5885": {
    "name": "Shop Men's",
@@ -4970,6 +5856,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5886": {
@@ -4980,7 +5870,24 @@
    "x": 246.5,
    "y": 5524.91,
    "w": 135,
-   "h": 33
+   "h": 33,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5887": {
    "name": "Shop Women's",
@@ -5010,6 +5917,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5888": {
@@ -5020,7 +5931,24 @@
    "x": 425.5,
    "y": 5524.91,
    "w": 94,
-   "h": 33
+   "h": 33,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5889": {
    "name": "Shop Bike",
@@ -5050,6 +5978,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5890": {
@@ -5060,7 +5992,24 @@
    "x": 563.5,
    "y": 5524.91,
    "w": 170,
-   "h": 33
+   "h": 33,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5891": {
    "name": "Shop Hike & Camp",
@@ -5090,6 +6039,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5892": {
@@ -5100,7 +6053,24 @@
    "x": 777.5,
    "y": 5524.91,
    "w": 186,
-   "h": 33
+   "h": 33,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5893": {
    "name": "Shop New Arrivals",
@@ -5130,6 +6100,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5894": {
@@ -5140,7 +6114,24 @@
    "x": 1007.5,
    "y": 5524.91,
    "w": 97,
-   "h": 33
+   "h": 33,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5895": {
    "name": "Shop Sale",
@@ -5170,6 +6161,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5896": {
@@ -5198,7 +6193,25 @@
    "y": 5602.91,
    "w": 1200,
    "h": 68,
-   "opacity": 0.8
+   "opacity": 0.8,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     34,
+     80,
+     6,
+     80
+    ],
+    "gap": 26,
+    "main": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5898": {
    "name": "a.bc-soc",
@@ -5208,7 +6221,24 @@
    "x": 479,
    "y": 5636.91,
    "w": 28,
-   "h": 28
+   "h": 28,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5899": {
    "name": "Frame",
@@ -5279,7 +6309,24 @@
    "x": 533,
    "y": 5636.91,
    "w": 28,
-   "h": 28
+   "h": 28,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5904": {
    "name": "Frame",
@@ -5290,7 +6337,23 @@
    "y": 5636.91,
    "w": 28,
    "h": 28,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     4.67
+    ],
+    "tail": 3.5,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5905": {
    "name": "Vector",
@@ -5318,7 +6381,24 @@
    "x": 587,
    "y": 5636.91,
    "w": 28,
-   "h": 28
+   "h": 28,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5907": {
    "name": "Frame",
@@ -5329,7 +6409,23 @@
    "y": 5636.91,
    "w": 28,
    "h": 28,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     3.5
+    ],
+    "tail": 5.6,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5908": {
    "name": "Vector",
@@ -5357,7 +6453,24 @@
    "x": 641,
    "y": 5636.91,
    "w": 28,
-   "h": 28
+   "h": 28,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5910": {
    "name": "Frame",
@@ -5368,7 +6481,23 @@
    "y": 5636.91,
    "w": 28,
    "h": 28,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     7
+    ],
+    "tail": 7,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5911": {
    "name": "Vector",
@@ -5396,7 +6525,23 @@
    "x": 695,
    "y": 5636.91,
    "w": 26,
-   "h": 28
+   "h": 28,
+   "item": {
+    "w": "HUG",
+    "h": "FILL",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true
+   }
   },
   "2094:5913": {
    "name": "Frame",
@@ -5407,7 +6552,23 @@
    "y": 5636.91,
    "w": 26,
    "h": 26,
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     3.25
+    ],
+    "tail": 3.25,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5914": {
    "name": "Vector",
@@ -5435,7 +6596,26 @@
    "x": 0,
    "y": 5670.91,
    "w": 1200,
-   "h": 128.38
+   "h": 128.38,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     18,
+     80,
+     56,
+     80
+    ],
+    "gap": 561.25,
+    "main": "SPACE_BETWEEN",
+    "cross": "MAX",
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5916": {
    "name": "div",
@@ -5445,7 +6625,23 @@
    "x": 80,
    "y": 5688.91,
    "w": 392.61,
-   "h": 54.38
+   "h": 54.38,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     -0.9
+    ],
+    "tail": 0.28,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5917": {
    "name": "2607 South 3200 West, Suite A, Salt Lake City, UT 84119 ©2026 Backcountry.com. All rights reserved.",
@@ -5474,6 +6670,10 @@
     "valign": "CENTER",
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "2094:5918": {
@@ -5484,7 +6684,23 @@
    "x": 1031,
    "y": 5719.29,
    "w": 89,
-   "h": 24
+   "h": 24,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "2094:5919": {
    "name": "Unsubscribe",
@@ -5514,6 +6730,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "decoration": "UNDERLINE"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   }
  },

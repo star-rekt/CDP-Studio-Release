@@ -74,6 +74,8 @@ export function fitText(text: string, key: string, opts: FitOpts): { fontSize: n
 export function boardFit(text: string, key: string,
   layer: { w: number; text?: { chars: string; size: number; resize?: string; family?: string; weight?: number } },
   room = layer.w) {
+  // Spaces at a line's end take no room on the page: not counted ("Ski (200) " set at the board's 16 px, not 14).
+  text = text.trimEnd();
   // A two-line board run ("EXTRA⏎20% OFF") is sized by its longest line.
   const t = layer.text!, longest = t.chars.split(/[\n\u2028]/).map(l => l.trimEnd())
     .reduce((a, b) => b.length > a.length ? b : a, '');
@@ -92,7 +94,8 @@ export function boardFit(text: string, key: string,
 /** How much wider `text` is than `board` in one face, or undefined with no
  *  document to measure in (a server render keeps the character count). */
 function widthRatio(text: string, board: string, font: string) {
-  if (typeof document === 'undefined' || !board.trim() || text === board) return undefined;
+  // The board's own words, a trailing space or not ("Ski (200) "), are the board's: its size, no measuring.
+  if (typeof document === 'undefined' || !board.trim() || text.trimEnd() === board.trimEnd()) return undefined;
   measureCanvas ??= document.createElement('canvas');
   const ctx = measureCanvas.getContext('2d')!;
   ctx.font = font;

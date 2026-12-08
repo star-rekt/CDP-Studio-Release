@@ -143,6 +143,10 @@
     "valign": "TOP",
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "24:4127": {
@@ -161,7 +165,25 @@
      "color": "#FFFFFF"
     }
    ],
-   "radius": 19.98
+   "radius": 19.98,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     12.49,
+     29.98,
+     12.49,
+     29.98
+    ],
+    "gap": 17.49,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "24:4128": {
    "name": "Exclude",
@@ -303,6 +325,10 @@
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   }
  },

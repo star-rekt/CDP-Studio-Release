@@ -26,7 +26,24 @@
    "x": 878,
    "y": 168,
    "w": 879,
-   "h": 320.67
+   "h": 320.67,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 50,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2:11335": {
    "name": "Logo + Text + CTA",
@@ -36,7 +53,24 @@
    "x": 878,
    "y": 168,
    "w": 879,
-   "h": 320.67
+   "h": 320.67,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 50,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2:11336": {
    "name": "Logo + Text",
@@ -46,7 +80,24 @@
    "x": 878,
    "y": 168,
    "w": 879,
-   "h": 187
+   "h": 187,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 20,
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2:11337": {
    "name": "PLP Card_Logo_Black",
@@ -64,7 +115,23 @@
      "color": "#FFFFFF"
     }
    ],
-   "clips": true
+   "clips": true,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     9
+    ],
+    "tail": 8.22,
+    "grows": true,
+    "exact": true
+   }
   },
   "2:11338": {
    "name": "Rossignol",
@@ -266,6 +333,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2:11340": {
@@ -295,6 +365,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2:11341": {
@@ -352,6 +425,10 @@
     "valign": "TOP",
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "24:17105": {

@@ -1,5 +1,16 @@
 import { DESIGNS as CDP } from '../render/templates/cdp-campaigns/designs';
 import { SOCIAL_FORMATS, SOCIAL_LAYOUTS, CPLP_MODULE_DESIGNS } from '../render/templates/cdp-campaigns/socialLayouts';
+import { cdpOwnParts } from '../render/templates/cdp-campaigns/sections';
+import { describeSection, ROLE_NAMES } from '../render/templates/cdp-campaigns/understand';
+
+/** A CDP email's name by its structure: "Design 4 · Header, 2 product rows, banner" (its nav and footer left out). */
+function structureName(design: string): string {
+  const roles = cdpOwnParts(design).map(p => describeSection(p).role).filter(r => r !== 'nav' && r !== 'footer');
+  const runs: { role: string; n: number }[] = [];
+  for (const r of roles) { const last = runs[runs.length - 1]; if (last?.role === r) last.n++; else runs.push({ role: r, n: 1 }); }
+  const name = (r: string, n: number) => { const w = ROLE_NAMES[r as keyof typeof ROLE_NAMES] ?? r; return n > 1 ? `${n} ${w.toLowerCase()}s` : w; };
+  return `Design ${design.replace(/^design-/, '')} · ${runs.map((x, i) => i ? name(x.role, x.n).replace(/^[A-Z]/, c => c.toLowerCase()) : name(x.role, x.n)).join(', ')}`;
+}
 
 /** Board-authored alternatives. Counts always come from the brief or manual plan;
  *  these are choices for each instance, never instructions to create instances. */
@@ -9,8 +20,9 @@ export type DesignVariant = { id: string; name: string; height: number; node: st
 
 export const EMAIL_VARIANTS: Record<string, DesignVariant[]> = {
   // CDP's whole emails, from five boards (the template lab compiled them).
+  // Each named by what it's made of (its sections, by role), never by its board's own words ("Arcus Helmet").
   cdp_campaigns: CDP.filter(d => d.format === 'email-body')
-    .map(d => ({ id: d.id, name: d.name, height: Math.round(d.size[1]), node: d.node })),
+    .map(d => ({ id: d.id, name: structureName(d.id), height: Math.round(d.size[1]), node: d.node })),
 };
 
 /** Small formats drawn by the shared site renderers: a campaign can take

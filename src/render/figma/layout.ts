@@ -57,7 +57,25 @@ export type FigmaLayer = {
   paints?: FigmaPaint[]; clips?: boolean; evenodd?: boolean;
   /** Regions of a vector coloured apart from its fill (Figma's fill overrides). */
   regions?: { path: string; fill?: string }[];
+  /** Its own auto layout, when it has one (Figma's layoutMode): it lays its children out in a row or a column. */
+  flow?: FigmaFlow;
+  /** How it sits in its parent's auto layout: an axis that hugs its content or fills the parent's room (fixed,
+   *  Figma's default, is left out), placed absolutely despite it (`abs`), grown along it (`grow`), stretched across it. */
+  item?: { w?: 'HUG' | 'FILL'; h?: 'HUG' | 'FILL'; abs?: true; grow?: true; stretch?: true };
 } & Fill;
+/** A frame's auto layout, as Figma sets it: direction, padding (top, right, bottom, left), the gap between its
+ *  children (and between wrapped lines), and its alignment along (`main`) and across (`cross`) -- MIN when left out. */
+export type FigmaFlow = { dir: 'H' | 'V'; pad: [number, number, number, number]; gap: number; wrap?: number;
+  main?: 'CENTER' | 'MAX' | 'SPACE_BETWEEN'; cross?: 'CENTER' | 'MAX' | 'BASELINE';
+  /** A column laid out by the template's own spacing (scripts/figma-flow.mts, where the board's auto layout no longer
+   *  reproduces the template): the room before each child, and after the last; each child at its own inset. */
+  gaps?: number[]; tail?: number;
+  /** Its board content fits its height (scripts/figma-flow.mts): a fixed height is then the least it takes, grown
+   *  when longer words need more. A frame its own content overruns (clipped on the board) keeps its height. */
+  grows?: true;
+  /** Its board content fills its height exactly: the height only says what it holds, so it follows what it holds --
+   *  closing up when a block is taken out, as well as growing. */
+  exact?: true };
 type Shadow = { x: number; y: number; blur: number; color?: string };
 
 /** A fill: a colour, and image fills bottom to top (`ref` keys the layout's
@@ -69,7 +87,9 @@ export type FigmaLayout = {
   size: [number, number];
   /** The frame's own fill: a colour, or the photo filling it (and, in a
    *  full-detail compile, every visible fill). */
-  frame: Fill & { paints?: FigmaPaint[] };
+  frame: Fill & { paints?: FigmaPaint[];
+    /** The frame's own auto layout (an email's or a page's sections stacked in a column). */
+    flow?: FigmaFlow };
   layers: Record<string, FigmaLayer>;
   /** The frame's image fills, saved under public/ by figma:pull. */
   assets?: Record<string, { src: string; w: number; h: number }>;

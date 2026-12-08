@@ -4,16 +4,17 @@
  *  board place and stacking order:
  *    copy tied to the brief -- cta, cta-2;
  *    board copy, editable -- sl-after-this-cold-weather-can-t-stop-you-preview-insulation-that-keeps-up-with-any-kind-of-cold, men-s, women-s, sale, we-ve-got-this-down, cta-up, warm-by-nature-insulation-for-any-kind-of-cold-with-materials-built-to-last, durable-down-hoodie, exceptional-warmth-and-abrasion-resistance-for-your-most-exposed-objectives, email-buttons-v2/cta-up, email-buttons-v2/cta-up-2, fitz-roy-down-jacket, packable-and-midweight-for-frigid-belays-and-bivies, email-buttons-v2/cta-up-3, lightweight-reversible-down-sweater-cardigan, the-ideal-layer-for-cold-weather-sessions-that-packs-down-to-nearly-nothing, email-buttons-v2/cta-up-4, email-buttons-v2/cta-up-5, 2607-south-3200-west-suite-a-salt-lake-city-ut-84119, bcakcountrycom-all-rights-reserved, talk-to-a-gearhead, unsubscribe;
- *    photos -- photo, hero/photo-3, left-aligned/photo, left-aligned/photo-2, left-aligned/photo-3, left-aligned/photo-4, left-aligned/photo-5, left-aligned/photo-6, left-aligned/photo-8, left-aligned/photo-9, left-aligned/photo-10; brand slots -- brand/0.
+ *    photos -- photo, hero/photo-3, left-aligned/photo, left-aligned/photo-2, left-aligned/photo-3, left-aligned/photo-4, left-aligned/photo-5, left-aligned/photo-6, left-aligned/photo-8, left-aligned/photo-9, left-aligned/photo-10; brand slots -- brand/0; colour swatches -- swatches, swatches-2, swatches-3.
  *  Text contracts come from each board layer (boardFit). NUDGE (./nudges.ts)
  *  holds the fix loop's per-layer corrections to Figma's render. */
 import type { SheetAsset } from '../../../../../sheet/types';
 import { Ground } from '../../../../../edit/Editable';
+import { CdpSwatches } from '../../../../../render/templates/cdp-campaigns/Swatches';
 import { Picture } from '../../../../../edit/Picture';
 import { ZONE_LIST, photoFor } from '../../../../../model/compose';
 import { BrandMark } from '../../../../../render/templates/BrandMark';
 import { CdpMove } from '../../../../../render/templates/cdp-campaigns/Background';
-import { FigmaLayers, useBand, FigmaText, FigmaStroke, FigmaMark, type Slot } from '../../../../../render/figma/FigmaLayers';
+import { FigmaLayers, useBand, useFrameHeight, FigmaText, FigmaStroke, FigmaMark, type Slot } from '../../../../../render/figma/FigmaLayers';
 import { cropOf, type FigmaLayout } from '../../../../../render/figma/layout';
 import board from './layout.json';
 import { NUDGE } from './nudges';
@@ -44,9 +45,9 @@ export const MDF_TEMPLATE_1_1_10070_FIGMA = {
   "bcakcountrycom-all-rights-reserved": "I1:10254;5256:7972", // text: ©Bcakcountrycom. All rights reserved.
   "talk-to-a-gearhead": "I1:10254;5256:7973", // text: Talk to a Gearhead
   "unsubscribe": "I1:10254;5256:7974", // text: Unsubscribe
-  "removed": "1:10126", // remove: Color Swatches Vertical
-  "removed-2": "1:10176", // remove: Color Swatches Vertical
-  "removed-3": "1:10404", // remove: Color Swatches Vertical
+  "swatches": "1:10126", // swatches: Color Swatches Vertical
+  "swatches-2": "1:10176", // swatches: Color Swatches Vertical
+  "swatches-3": "1:10404", // swatches: Color Swatches Vertical
   "email-buttons/button": "29:3290", // button: Email Buttons
   "email-buttons/button-2": "1:10094", // button: Email Buttons
   "email-buttons-v2/button": "1:10143", // button: Email Buttons_v2
@@ -127,9 +128,9 @@ export function MdfTemplate1_1_10070({ asset }: { asset: SheetAsset }) {
       text={l.text!.chars.replace(/\{brand\}/gi, asset.media.brands?.[0] || '{brand}')} />,
     [MDF_TEMPLATE_1_1_10070_FIGMA["unsubscribe"]]: (l, box, n) => <FigmaText l={l} box={box} nudge={n} id={`${id}/unsubscribe`} contract="lab.text" layout={layout}
       text={l.text!.chars.replace(/\{brand\}/gi, asset.media.brands?.[0] || '{brand}')} />,
-    [MDF_TEMPLATE_1_1_10070_FIGMA["removed"]]: () => null,
-    [MDF_TEMPLATE_1_1_10070_FIGMA["removed-2"]]: () => null,
-    [MDF_TEMPLATE_1_1_10070_FIGMA["removed-3"]]: () => null,
+    [MDF_TEMPLATE_1_1_10070_FIGMA["swatches"]]: (_l, box) => <CdpSwatches id={`${id}/swatches`} box={box} count={4} size={[80.95,80.95]} radius={74.95} gap={26.98} top={92.03} />,
+    [MDF_TEMPLATE_1_1_10070_FIGMA["swatches-2"]]: (_l, box) => <CdpSwatches id={`${id}/swatches-2`} box={box} count={4} size={[80.95,80.95]} radius={74.95} gap={26.98} top={84.53} />,
+    [MDF_TEMPLATE_1_1_10070_FIGMA["swatches-3"]]: (_l, box) => <CdpSwatches id={`${id}/swatches-3`} box={box} count={4} size={[80.95,80.95]} radius={74.95} gap={26.98} top={84.53} />,
     [MDF_TEMPLATE_1_1_10070_FIGMA["email-buttons/button"]]: (_l, _box, _n, board) => <CdpMove id={`${id}/email-buttons/button`}>{board()}</CdpMove>,
     [MDF_TEMPLATE_1_1_10070_FIGMA["email-buttons/button-2"]]: (_l, _box, _n, board) => <CdpMove id={`${id}/email-buttons/button-2`}>{board()}</CdpMove>,
     [MDF_TEMPLATE_1_1_10070_FIGMA["email-buttons-v2/button"]]: (_l, _box, _n, board) => <CdpMove id={`${id}/email-buttons-v2/button`}>{board()}</CdpMove>,
@@ -305,7 +306,7 @@ export function MdfTemplate1_1_10070({ asset }: { asset: SheetAsset }) {
   // data-figma-compiled: the studio's Figma export reads a compiled board's way (toLayers).
   // In an email built of sections, one band of the board (FigmaBand), not a sheet of its own.
   const band = useBand();
-  return <Ground id={`${id}/fill`} className={band ? 'band' : 'sheet'} data-export-name={band?.name} data-figma-compiled="" style={{ width: w, height: band?.height ?? h, position: 'relative', overflow: 'hidden', background: '#fff' }}>
+  return <Ground id={`${id}/fill`} className={band ? 'band' : 'sheet'} data-export-name={band?.name} data-figma-compiled="" style={{ width: w, height: useFrameHeight(layout, band?.height ?? h), position: 'relative', overflow: 'hidden', background: '#fff' }}>
     <Picture id={`${id}/photo`} zone={zone} initialSrc={photo?.src} slot focus={crop?.focus}
       initialScale={crop?.initialScale} initialRotate={crop?.rotate} initialCrop={layout.frame.crop}
       style={{ position: 'absolute', inset: 0 }} />

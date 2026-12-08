@@ -15,7 +15,18 @@
     "type": "SOLID",
     "color": "#FFFFFF"
    }
-  ]
+  ],
+  "flow": {
+   "dir": "V",
+   "pad": [
+    75,
+    75,
+    75,
+    75
+   ],
+   "gap": 10,
+   "cross": "CENTER"
+  }
  },
  "layers": {
   "1:173": {
@@ -26,7 +37,24 @@
    "x": 75,
    "y": 75,
    "w": 1050,
-   "h": 529.62
+   "h": 529.62,
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 35,
+    "main": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "1:174": {
    "name": "Jorem Ipsum Dolor Dit  Amet Consetur.",
@@ -65,7 +93,24 @@
    "x": 75,
    "y": 75,
    "w": 1050,
-   "h": 529.62
+   "h": 529.62,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 65,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "1:176": {
    "name": "Email Headlines",
@@ -75,7 +120,26 @@
    "x": 75,
    "y": 75,
    "w": 1050,
-   "h": 150
+   "h": 150,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 14.99,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "I1:176;159:1969": {
    "name": "Headline",
@@ -104,6 +168,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "I1:176;159:1970": {
@@ -181,7 +248,22 @@
     }
    ],
    "clips": true,
-   "radius": 174.58
+   "radius": 174.58,
+   "item": {
+    "w": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     48.88,
+     0,
+     48.88,
+     0
+    ],
+    "gap": 17.46,
+    "main": "CENTER",
+    "cross": "CENTER"
+   }
   },
   "I1:176;159:1972;40:192": {
    "name": "Frame 36",
@@ -191,7 +273,20 @@
    "x": 373.81,
    "y": 717.43,
    "w": 436.72,
-   "h": 34.94
+   "h": 34.94,
+   "item": {
+    "w": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     17.47,
+     87.36,
+     17.47,
+     87.36
+    ],
+    "gap": 17.47
+   }
   },
   "I1:176;159:1972;40:193": {
    "name": "Shop Now",
@@ -220,6 +315,10 @@
     "valign": "CENTER",
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "40:39": {
@@ -230,7 +329,26 @@
    "x": 75,
    "y": 290,
    "w": 1050,
-   "h": 136
+   "h": 136,
+   "item": {
+    "w": "FILL",
+    "h": "HUG",
+    "stretch": true
+   },
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 50,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "40:40": {
    "name": "Headline",
@@ -317,6 +435,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "40:43": {
@@ -336,7 +457,22 @@
     }
    ],
    "clips": true,
-   "radius": 174.72
+   "radius": 174.72,
+   "item": {
+    "w": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     48.92,
+     0,
+     48.92,
+     0
+    ],
+    "gap": 17.47,
+    "main": "CENTER",
+    "cross": "CENTER"
+   }
   },
   "I40:43;40:192": {
    "name": "Frame 36",
@@ -346,7 +482,20 @@
    "x": 374.06,
    "y": 932.92,
    "w": 436.72,
-   "h": 34.94
+   "h": 34.94,
+   "item": {
+    "w": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     17.47,
+     87.36,
+     17.47,
+     87.36
+    ],
+    "gap": 17.47
+   }
   },
   "I40:43;40:193": {
    "name": "Shop Now",
@@ -375,6 +524,10 @@
     "valign": "CENTER",
     "resize": "WIDTH_AND_HEIGHT",
     "trim": false
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "1:178": {
@@ -393,7 +546,23 @@
      "type": "SOLID",
      "color": "#000000"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 31.62,
+    "grows": true,
+    "exact": true
+   }
   },
   "I1:178;13698:4827": {
    "name": "CTA UP ",
@@ -424,6 +593,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   }
  }

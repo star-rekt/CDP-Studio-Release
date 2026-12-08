@@ -154,6 +154,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "2:619": {
@@ -799,7 +802,24 @@
      "color": "#121212"
     }
    ],
-   "radius": 17.83
+   "radius": 17.83,
+   "item": {
+    "h": "HUG"
+   },
+   "flow": {
+    "dir": "H",
+    "pad": [
+     11.14,
+     26.74,
+     11.14,
+     26.74
+    ],
+    "gap": 15.6,
+    "main": "CENTER",
+    "cross": "CENTER",
+    "grows": true,
+    "exact": true
+   }
   },
   "2:621": {
    "name": "Exclude",

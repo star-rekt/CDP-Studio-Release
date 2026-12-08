@@ -5,6 +5,7 @@
  *  `check:*` script keeps. */
 import { DESIGNS as CDP } from '../src/render/templates/cdp-campaigns/designs.ts';
 import { cdpOwnParts, cdpNotes } from '../src/render/templates/cdp-campaigns/sections.ts';
+import { describeSection } from '../src/render/templates/cdp-campaigns/understand.ts';
 
 const faults: string[] = [];
 const expect = (ok: boolean, what: string) => { if (!ok) faults.push(what); };
@@ -28,5 +29,17 @@ for (const d of sources) expect(d.sections?.length === 1 && d.sections[0].top ==
   && ['copy', 'secondary'].includes(d.sections[0].kind), `cdp source ${d.id}: one whole-frame intro or secondary`);
 expect(sources.length >= 8, `cdp: ${sources.length} section sources`);
 
+// 3. Every section is named for what it is (understand.ts, read off its structure): a role, never the board's own words
+// (another campaign's product: "Tapered Directional Twin", "Durable Down Hoodie").
+let named = 0;
+for (const d of [...cdpEmails, ...sources]) (d.sections ?? []).forEach((x, section) => {
+  if (x.kind === 'notes') return;
+  const design = d.format === 'email-section' ? `section:${d.id}` : d.id, what = describeSection({ design, section, key: '' });
+  named++;
+  expect(what.role !== 'section', `cdp ${design}:${section}: no role read off its structure ("${what.name}")`);
+  const board = (x.label ?? '').trim();
+  expect(!board || board.length < 4 || !what.name.toLowerCase().includes(board.toLowerCase()), `cdp ${design}:${section}: named with the board's words "${board}"`);
+});
+
 if (faults.length) { console.error(`check:sections -- ${faults.length} failed:\n  ${faults.join('\n  ')}`); process.exit(1); }
-console.log(`check:sections -- CDP ${cdpEmails.length} emails + ${sources.length} section sources, ${cdpEmails.reduce((n, d) => n + (d.sections?.length ?? 0), 0)} sections`);
+console.log(`check:sections -- CDP ${cdpEmails.length} emails + ${sources.length} section sources, ${cdpEmails.reduce((n, d) => n + (d.sections?.length ?? 0), 0)} sections, ${named} named by role`);

@@ -31465,6 +31465,9 @@
     "valign": "TOP",
     "resize": "HEIGHT",
     "trim": false
+   },
+   "item": {
+    "h": "HUG"
    }
   },
   "1:3792": {
@@ -32455,6 +32458,10 @@
       }
      }
     ]
+   },
+   "item": {
+    "w": "HUG",
+    "h": "HUG"
    }
   },
   "1:3846": {
@@ -32512,7 +32519,23 @@
      "opacity": 0.7,
      "blend": "LIGHTEN"
     }
-   ]
+   ],
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     32
+    ],
+    "tail": 31.62,
+    "grows": true,
+    "exact": true
+   }
   },
   "I1:3846;12939:25706": {
    "name": "CTA UP ",
@@ -32543,6 +32566,9 @@
     "resize": "HEIGHT",
     "trim": false,
     "case": "UPPER"
+   },
+   "item": {
+    "h": "HUG"
    }
   }
  },

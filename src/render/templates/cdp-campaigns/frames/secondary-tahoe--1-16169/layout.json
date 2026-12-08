@@ -105,7 +105,24 @@
    "x": 608,
    "y": 199,
    "w": 592,
-   "h": 266
+   "h": 266,
+   "flow": {
+    "dir": "V",
+    "pad": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "gap": 0,
+    "gaps": [
+     0,
+     52
+    ],
+    "tail": 0,
+    "grows": true,
+    "exact": true
+   }
   },
   "1:16172": {
    "name": "Our Bestselling Sun Protection",
@@ -165,6 +182,9 @@
     "trim": false,
     "case": "UPPER",
     "decoration": "UNDERLINE"
+   },
+   "item": {
+    "h": "HUG"
    }
   }
  },

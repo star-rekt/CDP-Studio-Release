@@ -4,7 +4,7 @@
  *  picture the .gif and the Figma Motion export are made of. GifTime freezes
  *  every GIF at one moment (the export page's &t=). A clip (socials) plays
  *  while it's on, from its in point; frozen, it's parked on the instant. */
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { validate, type Recipe } from '../../server/gif/validate.mjs';
 import { clipElapsed, startOf, stateAt } from '../../server/gif/timeline.mjs';
 import { boxOf, place } from '../../server/gif/place.mjs';
@@ -53,6 +53,13 @@ export function GifSlot({ gif, held }: { gif: GifRecipe; held?: number }) {
 
 function Frame({ recipe: r, t, live, natural, loaded }: { recipe: Recipe; t: number; live: boolean;
   natural: Record<string, { w: number; h: number }>; loaded: (src: string, w: number, h: number) => void }) {
+  // (A frame already loaded -- cached -- is measured when its image element appears: one callback for all of them that
+  // React calls only as an element comes and goes, never on the animation's every tick, as an inline one is -- a state
+  // update from a ref on every commit loops until React stops the page (#185).)
+  const latest = useRef(loaded); latest.current = loaded;
+  const seen = useCallback((el: HTMLImageElement | null) => {
+    if (el?.complete && el.naturalWidth && el.dataset.src) latest.current(el.dataset.src, el.naturalWidth, el.naturalHeight);
+  }, []);
   const s = stateAt(r, t), { w: W, h: H } = r.slot;
   const m = s.from === s.to ? null : place(r.motion.transitions[s.from], r.motion.direction, s.progress, W, H);
   const at = (i: number) => i === s.from ? (m ? m.out : { x: 0, y: 0, o: 1, s: 1 }) : i === s.to ? m!.in : null;
@@ -78,8 +85,7 @@ function Frame({ recipe: r, t, live, natural, loaded }: { recipe: Recipe; t: num
         return spec.kind === 'video'
           ? <Clip src={spec.src} at={spec.start + clipElapsed(r, i, t)} from={spec.start} loop={spec.loop} on={!!pose} live={live}
             style={style} loaded={(w, h) => loaded(spec.src, w, h)} />
-          : <img src={spec.src} alt="" draggable={false}
-            ref={el => { if (el?.complete && el.naturalWidth) loaded(spec.src, el.naturalWidth, el.naturalHeight); }}
+          : <img src={spec.src} data-src={spec.src} alt="" draggable={false} ref={seen}
             onLoad={e => loaded(spec.src, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} style={style} />;
       })()}
     </div>;

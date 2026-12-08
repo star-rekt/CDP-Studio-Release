@@ -106,7 +106,16 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   //   from the panel changed the src of an element that was no longer on the
   //   page, so nothing appeared and the dropdown looked broken. The image now
   //   stays mounted and simply hides, and a new src is a fresh attempt.
-  useEffect(() => { setMissing(false); setNatural(null); }, [src]);
+  // (Its size known at once where the image is already there -- a cached one can finish before any load event is
+  // listened for -- else from its load. Read here, once per picture shown, never from a ref on every render: a state
+  // update from a ref runs inside React's commit, and one on every commit loops until React stops the page, "Maximum
+  // update depth exceeded" (#185, logged 2026-12-08 in Fine-tune).)
+  const imgEl = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    setMissing(false);
+    const el = imgEl.current;
+    setNatural(el && el.complete && el.naturalWidth && el.getAttribute('src') === src ? { w: el.naturalWidth, h: el.naturalHeight } : null);
+  }, [src, p.hidden]);
 
   // object-position only ever pans within object-fit: cover's OWN frame,
   // which is computed before any zoom transform is applied -- a landscape
@@ -362,13 +371,7 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
          onMouseDown={drag} onWheel={wheel}
          title={on ? p.hidden ? 'Image removed · click to restore from the editor'
            : 'Drag to crop · scroll to zoom · Alt-drag to move it' : undefined}>
-      {!p.hidden && <img src={src} alt={label ?? z.id} draggable={false}
-           // A cached image can finish loading before this onLoad listener
-           // is even attached, so the load event never fires and `natural`
-           // stayed null forever -- the ref callback runs the moment the
-           // node exists and catches that already-complete case directly.
-           ref={node => { if (node?.complete && node.naturalWidth)
-             setNatural(n => n ?? { w: node.naturalWidth, h: node.naturalHeight }); }}
+      {!p.hidden && <img src={src} alt={label ?? z.id} draggable={false} ref={imgEl}
            onError={() => setMissing(true)}
            onLoad={e => { setMissing(false);
              setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight }); }}

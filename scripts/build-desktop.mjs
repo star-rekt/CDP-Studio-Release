@@ -25,4 +25,14 @@ await build({
   external: ['onnxruntime-node'],
   sourcemap: false,
 });
+// The native modules must never be imported by name in what the app runs: its content clone has no node_modules, so the
+// import fails before the window opens (server/campaign.ts did, 2026-12-08). They load through SAC_STUDIO_NATIVE.
+{
+  const { readFile } = await import('node:fs/promises');
+  for (const f of ['dist-desktop/server.mjs', 'dist-desktop/cutout-worker.mjs']) {
+    const code = await readFile(f, 'utf8');
+    const bare = [...code.matchAll(/(?:^|[;\n])\s*import\s[^;]*?from\s*["'](sharp|onnxruntime-node)["']|\bimport\(\s*["'](sharp|onnxruntime-node)["']\s*\)/g)].map(m => m[1] ?? m[2]);
+    if (bare.length) { console.error(`build-desktop: ${f} imports ${[...new Set(bare)].join(', ')} by name -- the installed app can't load it (use SAC_STUDIO_NATIVE)`); process.exit(1); }
+  }
+}
 await cp('server/rules.md', 'dist-desktop/rules.md');

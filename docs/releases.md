@@ -33,3 +33,4 @@ once from its manifest.
 ## Log
 | Date | Mirror | Source | What it brought |
 |---|---|---|---|
+| 2026-12-08 | `5c70146` | `21c8e2b` (`cdp-first-pass`) | The campaign understood once (layer 1) and composed once: emails as stories of blocks laid out into any design and every other asset's content, no call on a design switch or restyle; one photo plan (each asset type its own photos, each creative of a type its own while the brief has one left, category cards to Sandstone rather than repeat a photo, off-campaign product rows off); Create's layout replaces the rules' sections; designer order, removals and added sections kept through design switches; the email header follows its email's design; Claude calls isolated (read only the campaign's contact sheets). Also since `d593f34`: colour swatches (glass chips), sections named by role, picture kinds and self-filling GIF slots, auto layout as flow behind `?flow=1`. |

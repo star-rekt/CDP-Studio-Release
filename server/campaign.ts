@@ -8,10 +8,14 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import { join } from 'node:path';
-import sharp from 'sharp';
+import { createRequire } from 'node:module';
 import { fileFor } from './gif/files.ts';
 import { ask, firstJson } from './claude.ts';
-import { DATA } from './paths.ts';
+import { DATA, ROOT } from './paths.ts';
+
+/** sharp, from the desktop app's own native modules (SAC_STUDIO_NATIVE) -- the content clone the installed app runs from
+ *  has no node_modules, so a plain import stops the server before the app opens -- else the project's, as export.ts. */
+const sharpOf = (): typeof import('sharp') => createRequire(join(process.env.SAC_STUDIO_NATIVE ?? join(ROOT, 'node_modules'), 'noop.js'))('sharp');
 
 export type CampaignIn = { brief: string; files: { id: string; file: string; name: string }[] };
 /** What Claude found. Open-ended by design: these keys are where things usually go, `other` takes the rest. */
@@ -31,7 +35,7 @@ export type Campaign = {
 const PER_SHEET = 20, TILE = 300;
 /** The files as numbered contact sheets (4 x 5, 300 px tiles, each with its number): what the agent looks at. */
 async function contactSheets(files: CampaignIn['files'], dir: string): Promise<string[]> {
-  const out: string[] = [];
+  const out: string[] = [], sharp = sharpOf();
   for (let s = 0; s * PER_SHEET < files.length; s++) {
     const path = join(dir, `sheet-${s + 1}.png`); out.push(path);
     try { await access(path); continue; } catch { /* not made yet */ }

@@ -1674,15 +1674,15 @@ var native = () => process.env.SAC_STUDIO_NATIVE ?? join16(ROOT, "node_modules")
 var nativeRequire = () => createRequire(join16(native(), "noop.js"));
 var runtime = null;
 var load4 = () => runtime ??= (async () => {
-  const sharp2 = nativeRequire()("sharp");
-  if (needed()) return { sharp: sharp2, infer: await workerInfer() };
+  const sharp = nativeRequire()("sharp");
+  if (needed()) return { sharp, infer: await workerInfer() };
   const ort = nativeRequire()("onnxruntime-node");
   const session = await ort.InferenceSession.create(MODEL);
   const infer = async (input) => {
     const out = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, S, S]) });
     return out[session.outputNames[0]].data;
   };
-  return { sharp: sharp2, infer };
+  return { sharp, infer };
 })().catch((e) => {
   runtime = null;
   throw e;
@@ -1750,18 +1750,18 @@ async function ready() {
   }
 }
 async function cutOut(bytes) {
-  const { sharp: sharp2, infer } = await load4();
-  const meta = await sharp2(bytes).metadata();
+  const { sharp, infer } = await load4();
+  const meta = await sharp(bytes).metadata();
   const fit = Math.min(1, LONG / Math.max(meta.width ?? 1, meta.height ?? 1));
   const W = Math.round((meta.width ?? 1) * fit), H = Math.round((meta.height ?? 1) * fit);
-  const rgb = await sharp2(bytes).rotate().flatten({ background: "#ffffff" }).resize(W, H).removeAlpha().raw().toBuffer();
-  const px = await sharp2(rgb, { raw: { width: W, height: H, channels: 3 } }).resize(S, S, { fit: "fill" }).raw().toBuffer();
+  const rgb = await sharp(bytes).rotate().flatten({ background: "#ffffff" }).resize(W, H).removeAlpha().raw().toBuffer();
+  const px = await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).resize(S, S, { fit: "fill" }).raw().toBuffer();
   const data = new Float32Array(3 * S * S);
   for (let p = 0; p < S * S; p++) for (let c = 0; c < 3; c++) data[c * S * S + p] = (px[p * 3 + c] / 255 - MEAN[c]) / STD[c];
   const logits = await infer(data);
   const mask = Buffer.alloc(S * S);
   for (let p = 0; p < S * S; p++) mask[p] = Math.round(255 / (1 + Math.exp(-logits[p])));
-  const alpha = await sharp2(mask, { raw: { width: S, height: S, channels: 1 } }).resize(W, H, { kernel: "lanczos3" }).toColourspace("b-w").extractChannel(0).raw().toBuffer();
+  const alpha = await sharp(mask, { raw: { width: S, height: S, channels: 1 } }).resize(W, H, { kernel: "lanczos3" }).toColourspace("b-w").extractChannel(0).raw().toBuffer();
   const rgba = Buffer.alloc(W * H * 4);
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
   for (let i2 = 0; i2 < W * H; i2++) {
@@ -1779,7 +1779,7 @@ async function cutOut(bytes) {
   }
   if (x1 < 0) throw new Error("no subject found");
   const left = Math.max(0, x0 - MARGIN), top = Math.max(0, y0 - MARGIN);
-  return sharp2(rgba, { raw: { width: W, height: H, channels: 4 } }).extract({ left, top, width: Math.min(W, x1 + 1 + MARGIN) - left, height: Math.min(H, y1 + 1 + MARGIN) - top }).png().toBuffer();
+  return sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).extract({ left, top, width: Math.min(W, x1 + 1 + MARGIN) - left, height: Math.min(H, y1 + 1 + MARGIN) - top }).png().toBuffer();
 }
 
 // server/export.ts
@@ -2675,11 +2675,11 @@ var sharpOf = () => {
   return sharpLib;
 };
 async function figmaSized(raw, src) {
-  const sharp2 = sharpOf();
-  if (!sharp2) return raw;
-  const meta = await sharp2(raw).metadata().catch(() => null);
+  const sharp = sharpOf();
+  if (!sharp) return raw;
+  const meta = await sharp(raw).metadata().catch(() => null);
   if (!meta?.width || !meta.height || Math.max(meta.width, meta.height) <= FIGMA_MAX) return raw;
-  const img = sharp2(raw).rotate().resize({ width: FIGMA_MAX, height: FIGMA_MAX, fit: "inside" });
+  const img = sharp(raw).rotate().resize({ width: FIGMA_MAX, height: FIGMA_MAX, fit: "inside" });
   return /\.jpe?g$/i.test(src) || meta.format === "jpeg" ? img.jpeg({ quality: 92 }).toBuffer() : meta.format === "webp" ? img.webp({ quality: 92 }).toBuffer() : img.png().toBuffer();
 }
 async function facesFor(used) {
@@ -3882,11 +3882,12 @@ function zipSync(data, opts) {
 import { createHash as createHash7 } from "node:crypto";
 import { mkdir as mkdir12, readFile as readFile15, writeFile as writeFile12, access } from "node:fs/promises";
 import { join as join25 } from "node:path";
-import sharp from "sharp";
+import { createRequire as createRequire4 } from "node:module";
+var sharpOf2 = () => createRequire4(join25(process.env.SAC_STUDIO_NATIVE ?? join25(ROOT, "node_modules"), "noop.js"))("sharp");
 var PER_SHEET = 20;
 var TILE = 300;
 async function contactSheets(files, dir) {
-  const out = [];
+  const out = [], sharp = sharpOf2();
   for (let s = 0; s * PER_SHEET < files.length; s++) {
     const path = join25(dir, `sheet-${s + 1}.png`);
     out.push(path);

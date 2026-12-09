@@ -135,6 +135,11 @@ export const cdpDesign = (design: string) => design.startsWith(SOURCE)
 /** Every design a section can come from: the emails, then the sources. */
 export const cdpSectionDesigns = () => [...EMAILS.map(d => d.id), ...SOURCES.map(d => `${SOURCE}${d.id}`)];
 
+/** Sections that are one style (the user, 2026-12-09: design 7's five product rows -- a centred headline, line, photo
+ *  and button each, a few px apart -- were Styles 7 to 11): each still draws its own board in its own design, but is
+ *  offered, and shown as chosen, as its first row's style. */
+const SAME_LOOK: Record<string, number> = { 'design-7:4': 3, 'design-7:5': 3, 'design-7:6': 3, 'design-7:7': 3 };
+
 /** A CDP design's sections, as the lab cut them (an email's notes included, so
  *  a part's number is its place in the design's own list) -- each with the words drawn in its band (see below). */
 const withAllTexts = new Map<string, NonNullable<ReturnType<typeof cdpDesign>>['sections']>();
@@ -157,7 +162,7 @@ export const cdpSections = (design: string) => {
       // (A word the slot map has no box for stays where the lab put it.)
       const unplaced = (s.texts ?? []).filter(t => !texts.some(sl => sl.id === t.field) && !hidden.has(t.field));
       return { ...s, texts: [...mine.map(sl => listed.get(sl.id) ?? { field: sl.id, role: sl.role ?? 'text', size: sl.size, chars: sl.words ?? '' }), ...unplaced] };
-    });
+    }).map((s, i, all) => `${design}:${i}` in SAME_LOOK ? { ...s, look: all[SAME_LOOK[`${design}:${i}`]].look } : s);
     withAllTexts.set(design, out);
   }
   return out;

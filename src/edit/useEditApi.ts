@@ -101,10 +101,14 @@ export function useEditApi({ edits, setEdits, library, setLibrary, mode = 'edit'
     setCustomBackground: (assetId, colour) => {
       if (/^#[0-9a-fA-F]{6}$/.test(colour)) setEdits(e => ({ ...e, customBackground: { ...e.customBackground, [assetId]: colour } }));
     },
+    setOff: (id, off) => setEdits(e => {
+      const { [id]: _was, ...rest } = e.off ?? {};
+      return { ...e, off: off ? { ...rest, [id]: true } : rest };
+    }),
     reset: id => setEdits(e => {
       const drop = <T,>(m: Record<string, T> = {}) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id));
       return { ...e, text: drop(e.text), move: drop(e.move), pic: drop(e.pic), size: drop(e.size), paint: drop(e.paint),
-        gif: drop(e.gif) };
+        gif: drop(e.gif), off: drop(e.off) };
     }),
     resetAll: () => setEdits(() => EMPTY),
   };

@@ -74,6 +74,8 @@ export type Edits = {
   customBackground?: Record<string, string>;
   /** A photo slot turned into a GIF, by slot id (src/gif/recipe.ts). */
   gif?: Record<string, GifRecipe>;
+  /** An element taken off its asset (a social's button, with its words), by id; Restore or Reset brings it back. */
+  off?: Record<string, true>;
 };
 
 export const EMPTY: Edits = { text: {}, paint: {}, move: {}, size: {}, pic: {},
@@ -120,6 +122,7 @@ export type Api = {
   addCustomText: (assetId: string, size: [number, number]) => string;
   removeCustomText: (assetId: string, layerId: string) => void;
   setCustomBackground: (assetId: string, colour: string) => void;
+  setOff: (id: string, off: boolean) => void;
   reset: (id: string) => void;
   resetAll: () => void;
 };

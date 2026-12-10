@@ -658,7 +658,10 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
   // colour is part of the design (the user, 2026-12-10).
   const panel = !!selected && /\/callout-\d+\/panel\/fill$/.test(selected);
   const picked = selected && (fine || panel || !/\/fill$/.test(selected)) ? selected : null;
-  const kind = !picked ? null : picked.endsWith('/photo') || /\/pic$|\/el\//.test(picked)
+  // A social's button (picked by its words or as a whole) can be deleted with its words, and restored (the user, 2026-12-10).
+  const ctaOf = picked && SOCIAL_FORMATS.has(a.format) ? /^(.*\/cta)(?:\/button)?$/.exec(picked)?.[1] : undefined;
+  const cta = ctaOf ? `${ctaOf}/button` : null, ctaOff = !!cta && !!api.edits.off?.[cta];
+  const kind = !picked ? null : picked === cta && ctaOff ? 'deleted' : picked.endsWith('/photo') || /\/pic$|\/el\//.test(picked)
     || document.querySelector(`[data-id="${CSS.escape(picked)}"]`)?.matches('.pic:not(.media)') ? 'photo'
     : /\/fill$/.test(picked) ? 'shape' : isMediaSlot(picked) ? 'media'
     // A button moved as one (CdpMove): its size and place, its words edited on their own.
@@ -781,7 +784,8 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
             plan: { ...s.plan, customSizes: { ...s.plan?.customSizes, [a.id]: size } },
             assets: s.assets.map(x => x.id === a.id ? { ...x, size } : x) }))} />}
           <AddPanel asset={a} /></>}
-        {picked && kind !== 'photo' && <h3>{kind === 'media' ? 'Logo or graphic' : kind === 'shape' ? 'Background' : kind === 'group' ? (/\/card$/.test(picked) ? 'Card' : 'Button') : 'Text'}</h3>}
+        {picked && kind !== 'photo' && <h3>{kind === 'media' ? 'Logo or graphic' : kind === 'shape' ? 'Background' : kind === 'group' || kind === 'deleted' ? (/\/card$/.test(picked) ? 'Card' : 'Button') : 'Text'}</h3>}
+        {kind === 'deleted' && <p className="st-quiet">Deleted with its words{PAID_SIZES.has(a.format) ? ' from all three paid sizes' : ''}. Restore puts it back.</p>}
         {kind === 'group' && <><p className="st-quiet">{/\/card$/.test(picked ?? '') ? 'Drag it on the asset to move it.' : 'Drag it on the asset to move it; click its words to retype them.'}</p>
           <h4>Size</h4><SizeRow id={picked!} /><h4>Position</h4><PositionRow id={picked!} /></>}
         {kind === 'photo' && <PicturePanel id={picked!} />}
@@ -810,6 +814,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           {fine && <><h4>Position</h4><PositionRow id={picked!} /></>}</>}</>}
         {picked && <div className="st-picked">
           <button onClick={() => (PAID_SIZES.has(a.format) ? lens(api, paidRoot(a.id), a.id) : api).reset(picked)}>Reset</button>
+          {cta && <button onClick={() => { api.setOff(cta, !ctaOff); api.select(cta); }}>{ctaOff ? 'Restore button' : 'Delete button'}</button>}
           {added && <button onClick={() => added[0] === 'graphic'
             ? api.removeGraphic(added[1], added[2]) : api.removeCustomText(added[1], added[2])}>Remove</button>}
           <button onClick={() => api.select(null)}>Done</button>

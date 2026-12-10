@@ -19,7 +19,7 @@ import { useContext, useEffect, useState, type CSSProperties } from 'react';
 import type { SheetAsset } from '../../../sheet/types';
 import { Picture } from '../../../edit/Picture';
 import { PlaceLens } from '../../../edit/placeLens';
-import { Editable, Ground } from '../../../edit/Editable';
+import { Editable, Ground, pick } from '../../../edit/Editable';
 import { Media, mediaSrc } from '../../../edit/Media';
 import { useEdits } from '../../../edit/store';
 import { FeedCtx } from '../../../edit/feed';
@@ -132,8 +132,16 @@ export function CdpSocial({ asset, design }: { asset: SheetAsset; design?: strin
   const logo = (b: Box, grow = 1) => <Logo id={`${id}/brand/0`} src={item?.kind === 'brand' ? item.file : BC_LOGO}
     fill={light ? INK : WHITE} alt={brand || 'Backcountry'} b={b} grow={grow} anchor="top" />;
   const topGrow = layout === 'layout-3' ? 1.4 : 2;
-  // The CTA: a link sticker on a story, a button on paid -- one block, moved as one.
-  const button = (b: Box) => <CdpMove id={`${id}/cta/button`}>
+  // The CTA: a link sticker on a story, a button on paid -- one block, moved as one. Deleted from the editor (the user,
+  // 2026-12-10), it's gone with its words; in the editor a dashed box keeps its place, to select and restore it.
+  const api = useEdits(), ctaId = `${id}/cta/button`;
+  const button = (b: Box) => api.edits.off?.[ctaId] ? api.mode === 'edit'
+    ? <span data-id={ctaId} title="Button deleted · click to restore from the editor" onClick={e => { e.stopPropagation(); pick(api, ctaId, e); }}
+      style={{ ...at(b), display: 'grid', placeItems: 'center', boxSizing: 'border-box', border: `${Math.max(2, 3 * k)}px dashed #F14222`,
+        outline: api.selected === ctaId ? '2px solid #3b82f6' : undefined, borderRadius: story ? b.height / 2 : 6 * k,
+        background: '#ffffffa8', color: '#88382a', font: `${28 * k}px "Sofia Pro", sans-serif`, cursor: 'pointer', pointerEvents: 'auto' }}>Button deleted</span>
+    : null
+    : <CdpMove id={ctaId}>
     <div style={{ ...at(b), borderRadius: story ? b.height / 2 : 6 * k, background: story ? WHITE : light ? INK : WHITE,
       boxShadow: '0 2px 10px rgba(0,0,0,.18)' }} />
     {/* Its words measured against the pill itself (one line, its own font, room for its letter spacing): a button holds

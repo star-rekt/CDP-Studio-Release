@@ -785,16 +785,18 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
         {kind === 'photo' && <PicturePanel id={picked!} />}
         {kind === 'media' && <><MediaControls id={picked!} />
           {/* Fit all (the user's feedback, 2026-12-10: a logo enlarged by hand on each of six stories): this logo's size on
-              every other social and story of the campaign -- each keeps its own size under its own id. */}
+              every other asset of its own type -- the story frames among themselves, the paid social sizes among themselves,
+              never across types (the user, 2026-12-10). Each keeps it under its own id. */}
           {(() => {
             const slot = /\/brand\/\d+$/.exec(picked!)?.[0];
             if (!slot || !SOCIAL_FORMATS.has(a.format)) return null;
-            const others = sheet.assets.filter(x => x.id !== a.id && SOCIAL_FORMATS.has(x.format));
+            const typeOf = (f: string) => PAID_SIZES.has(f) ? 'paid' : f, mine = typeOf(a.format);
+            const others = sheet.assets.filter(x => x.id !== a.id && typeOf(x.format) === mine);
             if (!others.length) return null;
-            const scale = scaleOf(api.edits, `${a.id}${slot}`);
+            const scale = scaleOf(api.edits, `${a.id}${slot}`), what = mine === 'paid' ? 'paid social post' : 'story frame';
             return <><h4>Fit all</h4>
-              <p className="st-quiet">This logo at {Math.round(scale * 100)}% on every social and story ({others.length} more).</p>
-              <button onClick={() => others.forEach(x => api.resize(`${x.id}${slot}`, scale))}>Use this logo size everywhere</button></>;
+              <p className="st-quiet">This logo at {Math.round(scale * 100)}% on every {what} ({others.length} more).</p>
+              <button onClick={() => others.forEach(x => api.resize(`${x.id}${slot}`, scale))}>Use this logo size on every {what}</button></>;
           })()}
           <LibraryPanel selected={picked} assets={[{ id: a.id, label: a.label, size: a.size }]} /></>}
         {kind === 'text' && (() => { const g = document.querySelector(`[data-id="${CSS.escape(picked!)}"]`)?.closest<HTMLElement>('.mv[data-id]')?.dataset.id;

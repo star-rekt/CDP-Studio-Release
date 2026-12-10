@@ -33,6 +33,7 @@ once from its manifest.
 ## Log
 | Date | Mirror | Source | What it brought |
 |---|---|---|---|
+| 2026-12-10 | `482302c` | `365b14b` (`cdp-first-pass`) | Fit all stays within its asset type: a story frame's logo size goes to the other story frames, a paid post's to the other paid social sizes. |
 | 2026-12-10 | `31ac77a` | `ffa600f` (`cdp-first-pass`) | Auto layout always on (no switch) for board-drawn assets, and in the coded templates (Card Hero, category cards, HP card, socials and stories, banners); the CPLP page: the Card Hero inside the LP template; a 4:3 homepage card beside the 2:1; brief reading fixed against all 24 saved briefs (check:planning); social and story logos sized by how big they look, and Use this logo size everywhere. |
 | 2026-12-09 | `67aee4d` | `b8fb05a` (`cdp-first-pass`) | Product row Styles 7-11 (design 7's five rows, one layout) are one style, Style 7, in the Style and Add lists. |
 | 2026-12-08 | `ca73f9a` | `7ee69f8` (`cdp-first-pass`) | Fix for Fine-tune's "Maximum update depth exceeded" (React #185): a picture's size no longer set from an image ref on every commit (Picture, GIF frames). |

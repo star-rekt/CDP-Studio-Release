@@ -654,8 +654,10 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
   const added = (m => m ? [m[2] ? 'graphic' : 'text', m[1], m[2] ?? m[3]] as const : null)(
     selected?.match(/^(.*)\/(?:graphic\/([^/]+)\/(?:mark|brand\/0|product\/0)|custom-text\/([^/]+))$/));
   // Build is the quick pass: copy, photos, logos, graphics. A background
-  // (an asset's or a panel's ground) is Fine-tune's, not Build's.
-  const picked = selected && (fine || !/\/fill$/.test(selected)) ? selected : null;
+  // (an asset's or a panel's ground) is Fine-tune's, not Build's -- but for the CPLP callout's copy panel, whose
+  // colour is part of the design (the user, 2026-12-10).
+  const panel = !!selected && /\/callout-\d+\/panel\/fill$/.test(selected);
+  const picked = selected && (fine || panel || !/\/fill$/.test(selected)) ? selected : null;
   const kind = !picked ? null : picked.endsWith('/photo') || /\/pic$|\/el\//.test(picked)
     || document.querySelector(`[data-id="${CSS.escape(picked)}"]`)?.matches('.pic:not(.media)') ? 'photo'
     : /\/fill$/.test(picked) ? 'shape' : isMediaSlot(picked) ? 'media'
@@ -803,8 +805,9 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           return g ? <p><button className="st-link" onClick={() => api.select(g)}>Select the whole button</button> to size or place it.</p> : null; })()}
         {(kind === 'text' || kind === 'shape') && <>
           <h4>Colour</h4><Swatches id={picked!} type={kind === 'text'} />
-          <h4>Size</h4><SizeRow id={picked!} />
-          {fine && <><h4>Position</h4><PositionRow id={picked!} /></>}</>}
+          {/* (The callout's panel sizes with its words and picture: its colour only.) */}
+          {!panel && <><h4>Size</h4><SizeRow id={picked!} />
+          {fine && <><h4>Position</h4><PositionRow id={picked!} /></>}</>}</>}
         {picked && <div className="st-picked">
           <button onClick={() => (PAID_SIZES.has(a.format) ? lens(api, paidRoot(a.id), a.id) : api).reset(picked)}>Reset</button>
           {added && <button onClick={() => added[0] === 'graphic'

@@ -56,7 +56,7 @@ export type Box = { left: number; top: number; width: number; height: number };
 /** A logo's own width / height: an SVG's viewBox, a picture's natural size. Logos are
  *  drawn stretched to their box (a mask, for recolouring), so the box is made to match. */
 const ASPECT = new Map<string, number>([[BC_LOGO, 543.83 / 98]]);
-function useAspect(url: string) {
+export function useAspect(url: string) {
   const [r, setR] = useState(() => ASPECT.get(url));
   useEffect(() => {
     if (ASPECT.has(url)) { setR(ASPECT.get(url)); return; }

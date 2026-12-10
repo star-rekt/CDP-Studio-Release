@@ -14,7 +14,7 @@ const C = (slot: string, kind: string): CodedContainer => ({ slot, kind });
 const own = (assetId: string) => assetId;
 const social: CodedTemplate = { file: 'Social.tsx', designs: SOCIAL_LAYOUTS.map(l => ({ id: l.id, name: l.name, containers: SOCIAL_CONTAINERS[l.id] })),
   root: (assetId, format) => PAID_SIZES.has(format) ? paidRoot(assetId) : assetId };
-const callout = (id: string, name: string) => ({ id, name, containers: [C('image/photo', 'photo'), C('eyebrow', 'eyebrow'), C('headline', 'headline'),
+const callout = (id: string, name: string) => ({ id, name, containers: [C('image/photo', 'photo'), C('brand/0', 'logo'), C('eyebrow', 'eyebrow'), C('headline', 'headline'),
   C('line', 'line'), C('cta', 'button'), C('cta-2', 'button')] });
 
 export const CODED: Record<string, CodedTemplate> = {

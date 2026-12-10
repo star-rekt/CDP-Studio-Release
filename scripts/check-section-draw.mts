@@ -50,7 +50,8 @@ for (const design of all) {
   });
 }
 // Paid social and stories: each coded layout draws exactly the containers it's said to have (socialLayouts.ts) --
-// read off its own case in Social.tsx: its helpers (background, logo, text, button, product) and its own Pictures.
+// read off its own case in Social.tsx: its helpers (background, logo, copy/words -- its headline and line in one column --,
+// button) and its own Pictures.
 const social = readFileSync(new URL('../src/render/templates/cdp-campaigns/Social.tsx', import.meta.url), 'utf8');
 const sw = social.slice(social.indexOf('switch (layout)'));
 const caseOf = (layout: string) => {
@@ -61,6 +62,7 @@ const caseOf = (layout: string) => {
 const drawn = (body: string) => new Set([
   ...(/\bbackground\(/.test(body) ? ['background/photo'] : []), ...(/\blogo\(/.test(body) ? ['brand/0'] : []),
   ...(/\bbutton\(/.test(body) ? ['cta'] : []), ...(/\bproduct\(/.test(body) ? ['product/photo'] : []),
+  ...(/\b(?:copy|words)\(/.test(body) ? ['headline', 'line'] : []),
   ...[...body.matchAll(/text\('([a-z-]+)'/g)].map(m => m[1]), ...[...body.matchAll(/id=\{`\$\{id\}\/([a-z0-9/-]+)`\}/g)].map(m => m[1])]);
 let coded = 0;
 // Every other coded template: each container it's said to have is drawn by its component.

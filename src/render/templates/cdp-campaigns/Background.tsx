@@ -153,3 +153,31 @@ export function CdpButton({ id, children, style }: { id: string; children: React
   </div>;
 }
 
+
+/** A fixed frame's copy column fitted to its room (auto layout in a frame that can't grow: a social, a story, the 2:1
+ *  homepage card; the user, 2026-12-10): when its words run past the room's bottom, their type steps down -- to 80% of
+ *  the design at most, the copy fit's floor; past that the Copy panel flags the line. It can't loop: the scale only falls
+ *  while the column overruns, starts again at 1 when the words change, and is read again when the column's size changes
+ *  (a font arriving). The room: its bottom -- and its top, for a column anchored at its foot that grows upward -- in the
+ *  frame's own pixels. */
+export function useFitColumn(room: number | { top?: number; bottom?: number }) {
+  const { top, bottom } = typeof room === 'number' ? { top: undefined, bottom: room } : room;
+  const ref = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1), [words, setWords] = useState(''), [, setTick] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    const ro = new ResizeObserver(() => setTick(t => t + 1)); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    const now = el.textContent ?? '';
+    if (now !== words) { setWords(now); if (scale !== 1) { setScale(1); return; } }
+    const sheet = el.closest<HTMLElement>('.sheet'); if (!sheet || !sheet.offsetWidth) return;
+    const z = sheet.getBoundingClientRect().width / sheet.offsetWidth || 1;
+    const r = el.getBoundingClientRect(), s0 = sheet.getBoundingClientRect().top;
+    const over = Math.max(bottom === undefined ? 0 : (r.bottom - s0) / z - bottom, top === undefined ? 0 : top - (r.top - s0) / z);
+    if (over > 1 && scale > 0.8) setScale(Math.max(0.8, Math.round((scale - 0.05) * 100) / 100));
+  });
+  return [ref, scale] as const;
+}

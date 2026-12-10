@@ -13,7 +13,7 @@ import { cdpDesign, cdpOwnParts, cdpSectionOf, cdpSections } from '../render/tem
 import { describeSection } from '../render/templates/cdp-campaigns/understand';
 import { containersOf, designsOf, resolve, type ContainerKind } from './contracts';
 import { CODED } from '../render/templates/cdp-campaigns/codedTemplates';
-import { PAID_SIZES, paidRoot } from '../render/templates/cdp-campaigns/cplpIds';
+import { HP_SIZES, PAID_SIZES, paidRoot } from '../render/templates/cdp-campaigns/cplpIds';
 import { pictureSlots } from './cdpFill';
 
 /** A line of words: a reference to the brief's or a product page's own (c3, p0.name, p0.line, p0.f2, brand,
@@ -466,7 +466,9 @@ export function applyAssetContent(sheet: Sheet, library: UserMedia[], assetId: s
   // (A photo two creatives of a type show stays with the one that had it first: the later one gives it up.)
   const family_ = new Set([...owners].filter(([, o]) => o[0]?.creative !== me && others(o).some(x => x.family === family)).map(([n]) => n));
   const used = new Set([...owners].filter(([, o]) => others(o).length).map(([n]) => n));
-  const desk = /-mobile$/.test(a.format) ? sheet.assets.find(x => x.format === a.format.replace(/-mobile$/, '-desktop') && creativeOf(x) === me) : undefined;
+  // (A mobile size takes its desktop's photos; the 4:3 homepage card its 2:1's.)
+  const desk = /-mobile$/.test(a.format) ? sheet.assets.find(x => x.format === a.format.replace(/-mobile$/, '-desktop') && creativeOf(x) === me)
+    : a.format === 'hp-card-4x3' ? sheet.assets.find(x => x.format === 'hp-card' && creativeOf(x) === me) : undefined;
   const lifeOf = (r: string) => Object.entries(sheet.assign ?? {}).filter(([k]) => k.startsWith(`${r}/`)).map(([, v]) => numOf.get(v)).filter((n): n is number => n !== undefined);
   const keep = [...(desk ? lifeOf(CODED[desk.format]?.root(desk.id, desk.format) ?? desk.id) : []),
     ...(plan ? [...plan].filter(([, o]) => o.some(x => x.creative === me)).map(([n]) => n) : lifeOf(root))];
@@ -508,7 +510,7 @@ export function applyAssetContent(sheet: Sheet, library: UserMedia[], assetId: s
 
 /** What each asset type's photos are for, in the words the campaign's document uses for what a photo is good for. */
 const USE: Record<string, RegExp> = {
-  'hp-card': /homepage|hp card|header|banner/i, 'brand-billboard': /billboard|brand page|LP|banner/i,
+  'hp-card': /homepage|hp card|header|banner/i, 'hp-card-4x3': /homepage|hp card|header|banner/i, 'brand-billboard': /billboard|brand page|LP|banner/i,
   'cplp-callout': /brand page|card|LP|banner/i, 'cplp-callout-mobile': /brand page|card|LP|banner/i, 'cplp-card': /brand page|card|category/i,
   'lp-desktop': /LP|landing|brand page|banner/i, 'lp-mobile': /LP|landing|brand page|banner/i,
   'plp-card-desktop': /PLP|card/i, 'plp-card-mobile': /PLP|card/i,
@@ -519,7 +521,7 @@ const USE: Record<string, RegExp> = {
 type Owner = { creative: string; family: string; asset?: string };
 type Plan = Map<number, Owner[]>;
 /** The order the campaign's assets are given photos: the ones seen first and most first. */
-const PRIORITY = ['hp-card', 'lp-desktop', 'plp-card-desktop', 'brand-billboard', 'paid-social-story', 'paid-social-1x1', 'paid-social-4x5', 'paid-social-9x16',
+const PRIORITY = ['hp-card', 'hp-card-4x3', 'lp-desktop', 'plp-card-desktop', 'brand-billboard', 'paid-social-story', 'paid-social-1x1', 'paid-social-4x5', 'paid-social-9x16',
   'cplp-callout', 'cplp-callout-mobile', 'cplp-card', 'lp-mobile', 'plp-card-mobile'];
 
 /** Every asset's content in its recommended design (the email aside: applyComposition) -- one photo plan for the
@@ -576,7 +578,7 @@ const lineOf = (c: Campaign, what: RegExp) => (c.copy ?? []).find(x => what.test
 
 /** The creative an asset is: the paid ad's sizes one, the LP's and the PLP card's desktop and mobile one, else its own. */
 function creativeOf(a: Sheet['assets'][number]): string {
-  return PAID_SIZES.has(a.format) ? paidRoot(a.id) : /-(desktop|mobile)$/.test(a.format) ? `${a.format.replace(/-(desktop|mobile)$/, '')}|${a.id.split('/').slice(1).join('/')}` : a.id;
+  return PAID_SIZES.has(a.format) ? paidRoot(a.id) : HP_SIZES.has(a.format) ? `hp|${a.id.split('/').slice(1).join('/')}` : /-(desktop|mobile)$/.test(a.format) ? `${a.format.replace(/-(desktop|mobile)$/, '')}|${a.id.split('/').slice(1).join('/')}` : a.id;
 }
 /** The campaign's lead product: its first product block's. */
 function leadOf(comp: Composition): number | undefined {
@@ -587,7 +589,7 @@ function leadOf(comp: Composition): number | undefined {
  *  paid ad (its three sizes), the stories, the homepage card, the brand page's modules, the banners. */
 export function familyOf(format: string): string {
   return format === 'email-body' ? 'email' : /^lp-/.test(format) ? 'lp' : /^plp-card/.test(format) ? 'plp' : PAID_SIZES.has(format) ? 'paid'
-    : format === 'paid-social-story' ? 'story' : format === 'hp-card' ? 'hp' : format === 'brand-billboard' || /^cplp-/.test(format) ? 'brand page'
+    : format === 'paid-social-story' ? 'story' : HP_SIZES.has(format) ? 'hp' : format === 'brand-billboard' || /^cplp-/.test(format) ? 'brand page'
     : /banner|^gt$/.test(format) ? 'banner' : format;
 }
 /** Which creatives (and types) show each photo now, by the document's file number -- leaving out one asset's own (its

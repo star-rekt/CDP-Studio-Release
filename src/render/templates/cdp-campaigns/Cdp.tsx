@@ -12,7 +12,7 @@ import { DESIGNS } from './designs';
 import { COMPONENTS } from './components';
 import { cdpDesign, cdpOwnParts, cdpSectionOf, cdpSections, CDP_SECONDARY } from './sections';
 import { CdpSocial, SOCIAL_FORMATS } from './Social';
-import { CdpHpCard } from './HpCard';
+import { CdpHpCard, CdpHpCard43 } from './HpCard';
 import { CdpCplpModule, CPLP_FORMATS } from './Cplp';
 import { CdpBanner, BANNER_FORMATS } from './Banners';
 
@@ -21,7 +21,7 @@ import { CdpBanner, BANNER_FORMATS } from './Banners';
 export const FLIPS: Record<string, string> = { 'plp-card-desktop': 'frame', 'lp-desktop:design-2': '2094:4495' };
 
 /** Whether the boards have a design for this format. */
-export const cdpHas = (format: string) => format === 'hp-card' || CPLP_FORMATS.has(format) || format === 'secondary-email' || BANNER_FORMATS.has(format)
+export const cdpHas = (format: string) => format === 'hp-card' || format === 'hp-card-4x3' || CPLP_FORMATS.has(format) || format === 'secondary-email' || BANNER_FORMATS.has(format)
   || DESIGNS.some(d => d.format === format);
 
 export function Cdp({ asset, design }: { asset: SheetAsset; design?: string }) {
@@ -29,6 +29,7 @@ export function Cdp({ asset, design }: { asset: SheetAsset; design?: string }) {
   if (SOCIAL_FORMATS.has(asset.format)) return <CdpSocial asset={asset} design={design} />;
   // The homepage card is coded (HpCard.tsx): the board's card frame is a blank placeholder.
   if (asset.format === 'hp-card') return <CdpHpCard asset={asset} />;
+  if (asset.format === 'hp-card-4x3') return <CdpHpCard43 asset={asset} />;
   // The brand page's modules, each an asset (Cplp.tsx).
   if (CPLP_FORMATS.has(asset.format)) return <CdpCplpModule asset={asset} design={design} />;
   if (BANNER_FORMATS.has(asset.format)) return <CdpBanner asset={asset} />;

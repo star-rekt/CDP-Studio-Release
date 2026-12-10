@@ -33,6 +33,7 @@ once from its manifest.
 ## Log
 | Date | Mirror | Source | What it brought |
 |---|---|---|---|
+| 2026-12-09 | `67aee4d` | `b8fb05a` (`cdp-first-pass`) | Product row Styles 7-11 (design 7's five rows, one layout) are one style, Style 7, in the Style and Add lists. |
 | 2026-12-08 | `ca73f9a` | `7ee69f8` (`cdp-first-pass`) | Fix for Fine-tune's "Maximum update depth exceeded" (React #185): a picture's size no longer set from an image ref on every commit (Picture, GIF frames). |
 | 2026-12-08 | `92f5ab7` | `034ff67` (`cdp-first-pass`) | No blank window: a part that fails to draw says so (Try again) and the rest keeps working; every page error logged to `CDP_Studio/logs/app-errors.log`. (The shell's crashed-page reload comes with the next install.) |
 | 2026-12-08 | `53dc646` | `a1ac251` (`cdp-first-pass`) | Fix for `5c70146`, which never opened after updating: its server imported sharp by name, which the installed app's content can't load. sharp now loads from the app; the desktop build fails on any native module imported by name. |

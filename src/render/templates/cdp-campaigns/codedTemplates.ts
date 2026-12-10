@@ -21,6 +21,9 @@ export const CODED: Record<string, CodedTemplate> = {
   ...Object.fromEntries([...SOCIAL_FORMATS].map(f => [f, social])),
   'hp-card': { file: 'HpCard.tsx', root: own, designs: [{ id: 'base', name: 'Homepage card', containers: [C('background/photo', 'background-photo'),
     C('brand/0', 'logo'), C('headline', 'headline'), C('line', 'line'), C('cta', 'button')] }] },
+  // The 4:3 card (HpCard.tsx CdpHpCard43): its photo, then its words and button under it.
+  'hp-card-4x3': { file: 'HpCard.tsx', root: own, designs: [{ id: 'base', name: 'Homepage card · 4:3', containers: [C('photo', 'photo'),
+    C('headline', 'headline'), C('line', 'line'), C('cta', 'button')] }] },
   'brand-billboard': { file: 'Cplp.tsx', root: a => `${cplpRoot(a)}/billboard`, designs: [{ id: 'base', name: 'Billboard',
     containers: [C('background/photo', 'background-photo'), C('brand/0', 'logo'), C('line', 'line')] }] },
   'cplp-callout': { file: 'Cplp.tsx', root: a => `${cplpRoot(a)}/callout-${cplpIndex(a)}`, designs: [callout('image-right', 'Card Hero · image right'), callout('image-left', 'Card Hero · image left')] },

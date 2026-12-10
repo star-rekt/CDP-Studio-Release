@@ -28,7 +28,7 @@ import { containersOf, designsOf } from '../src/sheet/contracts';
 import { cdpSectionOf, cdpOwnParts } from '../src/render/templates/cdp-campaigns/sections';
 import { describeSection } from '../src/render/templates/cdp-campaigns/understand';
 import { CODED } from '../src/render/templates/cdp-campaigns/codedTemplates';
-import { PAID_SIZES, paidRoot } from '../src/render/templates/cdp-campaigns/cplpIds';
+import { HP_SIZES, PAID_SIZES, paidRoot } from '../src/render/templates/cdp-campaigns/cplpIds';
 
 const DESIGN_IDS = ['design-1', 'design-2', 'design-3', 'design-4', 'design-5', 'design-6', 'design-7'];
 const fails: string[] = [], short: string[] = [];
@@ -163,7 +163,7 @@ function check(name: string, given: Sheet, library: UserMedia[]) {
   // A2/A3 on the campaign as laid out.
   const s = sheet, families = new Map<number, Set<string>>(), creatives = new Map<string, Set<number>>();
   const rootOf = (x: Sheet['assets'][number]) => CODED[x.format]?.root(x.id, x.format) ?? x.id;
-  const creativeOf = (x: Sheet['assets'][number]) => PAID_SIZES.has(x.format) ? paidRoot(x.id) : x.format.replace(/-(desktop|mobile)$/, '') + '|' + x.id.split('/').slice(1).join('/');
+  const creativeOf = (x: Sheet['assets'][number]) => PAID_SIZES.has(x.format) ? paidRoot(x.id) : (HP_SIZES.has(x.format) ? 'hp-card' : x.format.replace(/-(desktop|mobile)$/, '')) + '|' + x.id.split('/').slice(1).join('/');
   for (const [k, v] of Object.entries(s.assign ?? {})) {
     const x = s.assets.find(y => k.startsWith(`${rootOf(y)}/`) || k.startsWith(`${rootOf(y)}~`)), n = num(v);
     if (!x || n < 0 || !life(n)) continue;

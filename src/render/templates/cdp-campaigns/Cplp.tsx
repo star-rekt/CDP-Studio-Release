@@ -22,6 +22,9 @@ import { ZONE_LIST, photoFor } from '../../../model/compose';
 import { find } from '../../../model/media';
 import { Logo, BC_LOGO } from './Social';
 import { cplpRoot, cplpIndex } from './cplpIds';
+import { cplpPage, type PageBand } from './cplpPage';
+import { COMPONENTS } from './components';
+import { FigmaBand } from '../../figma/FigmaLayers';
 
 export { cplpRoot, cplpIndex, cplpModule, CPLP_FORMATS } from './cplpIds';
 
@@ -57,11 +60,13 @@ function Billboard({ c, W, H }: { c: Ctx; W: number; H: number }) {
   </div>;
 }
 
-/** A Callout: the Card Hero, desktop (copy panel beside the picture) or mobile (picture over the panel). */
+/** A Callout: the Card Hero, desktop (copy panel beside the picture) or mobile (picture over the panel). Its panel is
+ *  at least the board's height and grows with its words (auto layout, the user 2026-12-10): longer copy pushes the button
+ *  down instead of spilling into what follows; on desktop the picture beside it grows to match. */
 function Callout({ c, n, W, mobile, left }: { c: Ctx; n: number; W: number; mobile: boolean; left: boolean }) {
   const id = `${c.root}/callout-${n}`, k = mobile ? 1 : W / 1400;
   const headline = c.asset.copy.title || `Introducing ${c.brand || 'the brand'}`, sub = c.asset.copy.body || '';
-  const panel = (w: number, h: number) => <div style={{ width: w, height: h, background: PANEL, boxSizing: 'border-box', flex: 'none',
+  const panel = (w: number, h: number) => <div style={{ width: w, minHeight: h, background: PANEL, boxSizing: 'border-box', flex: 'none',
     padding: mobile ? 24 : `0 ${64 * k}px`, display: 'flex', flexDirection: 'column', justifyContent: mobile ? 'flex-start' : 'center', gap: (mobile ? 12 : 16) * k }}>
     {line(`${id}/eyebrow`, (c.brand || 'Brand').toUpperCase(), t((mobile ? 28 : 34) * k, condensed, 650, { letterSpacing: '0.02em' }))}
     {line(`${id}/headline`, headline, t((mobile ? 40 : 60) * k, serif, 400, { lineHeight: 1.05 }))}
@@ -72,26 +77,41 @@ function Callout({ c, n, W, mobile, left }: { c: Ctx; n: number; W: number; mobi
   if (mobile) return <div style={{ width: W, flex: 'none' }}>{photo(c, `${id}/image/photo`, W, 270, PH.callout)}{panel(W, 298)}</div>;
   const pw = Math.round(W * 3 / 7), H = Math.round(W / 2);
   return <div style={{ display: 'flex', flexDirection: left ? 'row-reverse' : 'row', width: W, flex: 'none' }}>
-    {panel(pw, H)}{photo(c, `${id}/image/photo`, W - pw, H, PH.callout)}</div>;
+    {panel(pw, H)}{photo(c, `${id}/image/photo`, W - pw, H, PH.callout, { height: 'auto', minHeight: H, alignSelf: 'stretch' })}</div>;
 }
 
-/** A category card (3x1): a label on Sandstone, or on a photo. */
+/** A category card (3x1): a label on Sandstone, or on a photo. A longer label wraps onto another line, centred, inside
+ *  the card's margins (auto layout, 2026-12-10) -- never run off its edges. */
 function Card({ c, n, W, onPhoto }: { c: Ctx; n: number; W: number; onPhoto: boolean }) {
   const id = `${c.root}/card-${n}`, H = Math.round(W / 3);
   return <div style={{ position: 'relative', width: W, height: H, overflow: 'hidden', background: SANDSTONE, flex: 'none',
-    display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: `0 ${Math.round(W * 0.07)}px`, boxSizing: 'border-box' }}>
     {onPhoto && photo(c, `${id}/background/photo`, W, H, PH.card, { position: 'absolute', left: 0, top: 0 })}
     {onPhoto && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.28)', pointerEvents: 'none' }} />}
-    <CdpButton id={`${id}/label/button`}>{line(`${id}/label`, ['Shop All', 'New Arrivals', 'Best Sellers'][(n - 1) % 3], t(H * 0.2, sans, 700, { position: 'relative', color: onPhoto ? WHITE : INK, textAlign: 'center' }))}</CdpButton>
+    <CdpButton id={`${id}/label/button`} style={{ flex: '0 1 auto', maxWidth: '100%' }}>{line(`${id}/label`, ['Shop All', 'New Arrivals', 'Best Sellers'][(n - 1) % 3], t(H * 0.2, sans, 700, { position: 'relative', color: onPhoto ? WHITE : INK, textAlign: 'center' }))}</CdpButton>
   </div>;
 }
 
-/** The module asset, drawn on its own at its size. */
+/** The Card Hero in the LP's template (cplpPage.ts): the LP board's bands above and below, the Card Hero -- as drawn on
+ *  its own, image right or left -- at the page's width in place of the LP's hero. */
+function CplpPage({ asset, design }: { asset: SheetAsset; design?: string }) {
+  const page = cplpPage(asset.format), Lp = page && COMPONENTS[page.component];
+  if (!page || !Lp) return null;
+  const c = ctxOf(asset), mobile = asset.format === 'cplp-callout-mobile';
+  const bands = (list: PageBand[]) => list.map(b =>
+    <FigmaBand.Provider key={b.section} value={{ top: b.top, height: b.height, blocks: [] }}><Lp asset={asset} /></FigmaBand.Provider>);
+  return <Ground id={`${asset.id}/fill`} className="sheet" data-figma-compiled="" style={{ width: page.width, position: 'relative', background: WHITE }}>
+    {bands(page.above)}
+    <Callout c={c} n={cplpIndex(asset.id)} W={page.width} mobile={mobile} left={!mobile && design === 'image-left'} />
+    {bands(page.below)}
+  </Ground>;
+}
+
+/** The module asset, drawn on its own at its size. A callout is drawn in the LP's template (CplpPage). */
 export function CdpCplpModule({ asset, design }: { asset: SheetAsset; design?: string }) {
+  if (asset.format === 'cplp-callout' || asset.format === 'cplp-callout-mobile') return <CplpPage asset={asset} design={design} />;
   const c = ctxOf(asset), [W, H] = asset.size;
   const body = asset.format === 'brand-billboard' ? <Billboard c={c} W={W} H={H} />
-    : asset.format === 'cplp-callout' ? <Callout c={c} n={cplpIndex(asset.id)} W={W} mobile={false} left={design === 'image-left'} />
-    : asset.format === 'cplp-callout-mobile' ? <Callout c={c} n={cplpIndex(asset.id)} W={W} mobile left={false} />
     : <Card c={c} n={cplpIndex(asset.id)} W={W} onPhoto={design === 'photo'} />;
   return <Ground id={`${asset.id}/fill`} className="sheet" data-figma-compiled="" style={{ width: W, height: H, position: 'relative', overflow: 'hidden', background: WHITE }}>
     {body}</Ground>;

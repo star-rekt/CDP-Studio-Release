@@ -88,7 +88,7 @@ export function deliverableFormats(c: Content): Record<string, number> {
   for (const d of c.deliverables ?? []) {
     if (d.asset === 'email') add('email-body', d.count);
     else if (d.asset === 'plp-card') { add('plp-card-desktop', d.count); add('plp-card-mobile', d.count); }
-    else if (d.asset === 'hp-card') add('hp-card', d.count);
+    else if (d.asset === 'hp-card') { add('hp-card', d.count); add('hp-card-4x3', d.count); }
     else if (d.asset === 'brand-page') { add('lp-desktop'); add('lp-mobile'); }
     else if (d.asset === 'story') { add('paid-social-story', d.count); paid(); }
     else if (d.asset === 'paid-social' || d.asset === 'social') paid();

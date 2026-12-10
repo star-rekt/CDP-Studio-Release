@@ -18,6 +18,7 @@ import { takesOf, textRolesOf, describeSection, houseWords, slotJobsOf, type Tex
 import { emailPictures } from './cdpPictures';
 import { readCdpBrief } from '../model/cdpBrief';
 import { PAID_SIZES, cplpIndex, cplpRoot, sharedRootOf } from '../render/templates/cdp-campaigns/cplpIds';
+import { cplpPage, boardTerms, TERMS_PLACEHOLDER } from '../render/templates/cdp-campaigns/cplpPage';
 import { cdpBriefEmail, cdpEmailFor, cdpOwnParts, cdpSectionOf, cdpSections, cdpDesign, cdpVisibleBox, slotWants, isButtonField, isProductRow, isProductGrid } from '../render/templates/cdp-campaigns/sections';
 
 const BRANDS = /\b(poc|rossignol|patagonia|picture organic|cardiff|vallon|l\.?l\.? ?bean|the north face|arc'?teryx|smith|oakley|salomon)\b/i;
@@ -474,6 +475,19 @@ export function cdpFill(sheet: Sheet, given: Content, reads: Record<string, File
     }
     // A lab-made PLP card or LP: its own text slots by what they are.
     if (/^(plp-card|lp)-/.test(a.format)) frameTexts(a);
+    // An LP's terms line is another campaign's (the board's "T&C's: 20% off… valid 6/7-6/9"): a placeholder in its place.
+    if (/^lp-(desktop|mobile)$/.test(a.format)) {
+      const list = DESIGNS.filter(d => d.format === a.format), base = a.variant.replace(/~flip$/, '');
+      const d = list.find(x => x.id === base) ?? (a.format === 'lp-desktop' ? list.find(x => x.id === 'design-2') : undefined) ?? list[0];
+      if (d) for (const f of boardTerms(`asset:${a.format}:${d.id}`)) texts[`${a.id}/${f}`] = TERMS_PLACEHOLDER;
+    }
+    // The CPLP page (cplpPage.ts): its Card Hero filled from its copy as before; the LP's words round it the brief's -- its
+    // page title the brand, its About the brand's About -- and another campaign's terms a placeholder. The store's own stay.
+    for (const t of cplpPage(a.format)?.texts ?? []) {
+      const key = `${a.id}/${t.field}`;
+      if (t.legal) texts[key] = TERMS_PLACEHOLDER;
+      else if (t.kind === 'section') texts[key] = t.chars.trim().length > 60 ? fit(content.about ?? content.intro ?? '', t.chars, notes) : brand;
+    }
     if (a.format !== 'email-body') return { ...a, copy };
 
     // An email, by the rules (a composed campaign's is laid out over this by compose.ts).
@@ -699,6 +713,20 @@ export function cdpFill(sheet: Sheet, given: Content, reads: Record<string, File
     for (let i = 0; i < Math.max(ds.length, ms.length); i++) {
       const m = (i === 0 ? planned(desk === 'lp-desktop' ? plan?.lp : plan?.plp, 'lifestyle') : undefined) ?? pickLife('landscape'); if (!m) break;
       for (const a of [ds[i], ms[i]]) { const slot = a && mainSlot(a); if (slot) assign[slot] = m.id; }
+    }
+  }
+  // The homepage card's two sizes (HP_SIZES) are one creative: the same lifestyle photo in both, the i-th of each. A 4:3
+  // added to a campaign that has its 2:1 (only it is being filled) takes the 2:1's photo; the 2:1 with none chosen yet
+  // (the feed's) gets the one picked for both.
+  if (!only) {
+    const cards = assets.filter(a => a.format === 'hp-card'), fours = assets.filter(a => a.format === 'hp-card-4x3');
+    const has21 = (sheet.plan?.formats ?? []).includes('hp-card');
+    for (let i = 0; i < Math.max(cards.length, fours.length); i++) {
+      const twin = !cards[i] && fours[i] && has21 ? `${fours[i].id.replace(/^hp-card-4x3/, 'hp-card')}/background/photo` : undefined;
+      const id = (twin && assign[twin]) || pickLife('landscape')?.id; if (!id) break;
+      if (cards[i]) assign[`${cards[i].id}/background/photo`] = id;
+      if (twin) assign[twin] = id;
+      if (fours[i]) assign[`${fours[i].id}/photo`] = id;
     }
   }
   // The socials, the story frames and the billboard: their background picture from the plan (the paid sizes share one).

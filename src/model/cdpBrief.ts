@@ -29,6 +29,9 @@ export type CdpBrief = {
   site: 'BC' | 'CC' | '';
   /** What's asked for, in CDP Studio's formats. */
   deliverables: { format: string; count: number; evidence: string }[];
+  /** What its WHERE ticks, in formats -- and whether it ticks "Other" (described elsewhere): what an asset found only by
+   *  Claude's reading must be among to be made (Studio Create). Undefined when the brief has no WHERE. */
+  where?: { formats: string[]; other: boolean };
   copy: CdpCopy;
   /** The story's slides in order, as the brief scripts them. */
   slides: CdpSlide[];
@@ -136,7 +139,7 @@ const KINDS: { re: RegExp; formats: string[]; name: string }[] = [
   { re: /^(?:cplp|brand\s+(?:landing\s+)?page|(?:campaign\s+)?landing\s+page)\b/i, formats: ['lp-desktop', 'lp-mobile'], name: 'CPLP' },
   { re: /^plp\s+cards?\b/i, formats: ['plp-card-desktop', 'plp-card-mobile'], name: 'PLP Card' },
   { re: /^paid\s+social\b/i, formats: ['paid-social-1x1', 'paid-social-4x5', 'paid-social-9x16'], name: 'Paid Social' },
-  { re: /^(?:hp|home\s*page)\s+cards?\b/i, formats: ['hp-card'], name: 'HP Card' },
+  { re: /^(?:hp|home\s*page)\s+cards?\b/i, formats: ['hp-card', 'hp-card-4x3'], name: 'HP Card' },
   { re: /^brand\s+billboard\b/i, formats: ['brand-billboard'], name: 'Brand Billboard' },
   { re: /^(?:pdp\s+)?a\s*\+(?:\s+content)?/i, formats: ['pdp-a-plus'], name: 'PDP A+ Content' },
   { re: /^gt(?:\s+banners?)?\b/i, formats: ['gt'], name: 'GT Banner' },
@@ -163,16 +166,26 @@ function deliverablesIn(block: string) {
   const found = new Map<string, { format: string; count: number; evidence: string }>();
   for (const raw of block.split('\n')) {
     const segments: { kind: (typeof KINDS)[number]; text: string }[] = [];
-    for (const bit of clean(raw).replace(/^\*+|\*+$/g, '').split(/,\s+|;\s*|\.\s+/)) {
-      // "CDP Deliverables: 1 CPLP (brand page)": the label off, the count kept.
-      const piece = bit.trim().replace(/^[^:]{0,40}\bdeliverables?\b[^:]*:\s*/i, '');
-      const named = piece.replace(/^\d+\s+/, '');
-      const kind = /^no\b/i.test(piece) ? undefined : KINDS.find(k => k.re.test(named));
-      if (kind) segments.push({ kind, text: piece });
-      else if (segments.length) segments[segments.length - 1].text += `, ${piece}`;
+    // A "no" (or "not", "N/A", "without") covers the rest of its sentence: "No brand page, HP card, PLP card or video"
+    // names none of them (it added an HP card and a PLP card to two email-and-story briefs).
+    for (const sentence of clean(raw).replace(/^\*+|\*+$/g, '').split(/\.\s+/)) {
+      let negated = false;
+      for (const bit of sentence.split(/,\s+|;\s*/)) {
+        // "CDP Deliverables: 1 CPLP (brand page)": the label off, the count kept.
+        const piece = bit.trim().replace(/^[^:]{0,40}\bdeliverables?\b[^:]*:\s*/i, '');
+        if (/^(?:no|not|n\/a|without)\b/i.test(piece)) negated = true;
+        const named = piece.replace(/^\d+\s+/, '');
+        let kind = negated ? undefined : KINDS.find(k => k.re.test(named));
+        // "Email: 1 secondary email, …" is the secondary email, not a primary one besides it.
+        if (kind?.name === 'Email' && /\bsecondary\s+e-?mails?\b/i.test(piece)) kind = KINDS.find(k => k.name === 'Secondary email');
+        if (kind) segments.push({ kind, text: piece });
+        else if (segments.length && !negated) segments[segments.length - 1].text += `, ${piece}`;
+      }
     }
     for (const { kind, text } of segments) {
-      const story = kind.formats[0] === 'paid-social-story', count = countOf(text, story);
+      // A numbered send ("Email 3 (Travel) - Jan 26") means at least that many: three listed one per line are three.
+      const nth = /^(?:primary\s+)?e-?mail\s+#?(\d{1,2})\b(?!\s*[x×%])/i.exec(text.replace(/^\d+\s+/, ''))?.[1];
+      const story = kind.formats[0] === 'paid-social-story', count = Math.max(countOf(text, story), nth ? Number(nth) : 0);
       // A story brings the paid set with it (the user, 2026-11-11): one of each size beside its frames.
       for (const format of kind.formats) {
         const n = story && format !== 'paid-social-story' ? 1 : count;
@@ -247,7 +260,12 @@ export function readCdpBrief(text: string, title = ''): CdpBrief {
   const site = /\bCC\b|competitive\s*cyclist/i.test(s.site ?? '') ? 'CC' : /\bBC\b|backcountry/i.test(s.site ?? '') ? 'BC' : '';
 
   const stated = deliverablesIn([s.channels, s.obligations, s['site-experience']].filter(Boolean).join('\n'));
-  const listed = stated.length ? stated : deliverablesIn(s.where ?? '');
+  // What WHERE ticks is asked for too, where the lists below it leave it out (a PLP card, PDP A+ content) -- an email
+  // there met by the secondary email the lists name.
+  const where = deliverablesIn(s.where ?? '');
+  const whereOf = s.where?.trim() ? { formats: where.map(w => w.format), other: /\bother\b/i.test(s.where) } : undefined;
+  const missing = where.filter(w => !stated.some(d => d.format === w.format) && !(w.format === 'email-body' && stated.some(d => d.format === 'secondary-email')));
+  const listed = stated.length ? [...stated, ...missing.map(w => ({ ...w, evidence: `WHERE: ${w.evidence}` }))] : where;
   // A General Creative Request lists its pieces in its description.
   const deliverables = listed.length ? listed : deliverablesIn(s.description ?? '');
   // A CPLP is its modules, each an asset (Cplp.tsx), the page their preview: the billboard always;
@@ -264,7 +282,10 @@ export function readCdpBrief(text: string, title = ''): CdpBrief {
     if (/callout/i.test(text)) { add('cplp-callout', Math.max(1, sides), 'CPLP: callouts'); add('cplp-callout-mobile', Math.max(1, sides), 'CPLP: callouts, mobile'); }
     // "No tiles" is none (Columbia's "custom rules page with just amazepuff styles, no tiles").
     const noCards = /\bno\s+(?:category\s+)?(?:tiles|cards)\b/i.test(text);
-    if (!noCards && /collection|categor|viz(?:ual)?\s+nav|cplp\s+cards?|tiles?/i.test(text)) add('cplp-card', Math.min(8, nav.length || 3), 'CPLP: category cards');
+    // (Read without web addresses -- a link's "categoryPathId" asks for nothing -- or the form's own field label, "PLP Cards
+    // Targeted to these categories".)
+    const asked = text.replace(/https?:\/\/\S+/g, '').replace(/PLP\s+Cards?\s+Targeted\s+to\s+these\s+categor\w*/gi, '');
+    if (!noCards && /collection|categor|viz(?:ual)?\s+nav|cplp\s+cards?|tiles?/i.test(asked)) add('cplp-card', Math.min(8, nav.length || 3), 'CPLP: category cards');
   }
 
   // Later lines win: the dated updates sit below the fields they correct.
@@ -314,6 +335,7 @@ export function readCdpBrief(text: string, title = ''): CdpBrief {
 
   const mandated = /mandated\s+brand\s+copy[^\n]*\n?\s*["“]?([^\n]{40,})/i.exec(text)?.[1]?.replace(/["”]\s*$/, '').trim();
   return {
+    where: whereOf,
     brand, site, deliverables, copy, slides: slides.filter(Boolean), mandated,
     // Updates in the comments list products too (Rossignol's Oct 26 list).
     skus: skusIn([s.skus, s.comments].filter(Boolean).join('\n')),

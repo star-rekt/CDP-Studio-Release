@@ -1,21 +1,27 @@
-/** Gate 1 for auto layout as flow (FigmaLayers `FlowOn`): with the boards' own words, every layer must land where
- *  it lands today, within 1 px. Every board design the app draws from a Figma frame -- each email with all of its
- *  own sections, every section source, the LP and PLP designs and their flipped variants -- is opened twice through
- *  the studio's own shot page (`?shot=`), flow off and flow on, and every drawn layer and editable slot compared.
+/** Gate 1 for auto layout as flow: with the boards' own words, every layer must land where the board puts it, within
+ *  1 px. Every board design the app draws from a Figma frame -- each email with all of its own sections, every section
+ *  source, the LP and PLP designs and their flipped variants -- is opened through the studio's own shot page (`?shot=`)
+ *  and every drawn layer and editable slot compared with the baseline: where each landed with the board's fixed
+ *  places, recorded (`--record`) on 2026-12-10 before flow became the only way the boards are drawn
+ *  (scripts/flow-baseline.json). Record again only when a board is added or recompiled.
  *
  *  It writes one test campaign ("flow-gate") into the data folder it's given, which must be a test copy -- never a
  *  designer's own -- served by a studio started on it:
  *
  *    SAC_PORT=5397 SAC_AI_PORT=5398 SAC_STUDIO_DATA_DIR=<test data> BROWSER=none npm run dev
- *    node scripts/check-flow.mjs http://localhost:5397 <test data> [out.json]
+ *    node scripts/check-flow.mjs http://localhost:5397 <test data> [out.json] [--record]
  *
  *  Exits 1 and names every layer more than 1 px off. (Paid social and story aren't drawn from their frames -- they
  *  are coded layouts -- so they have nothing to compare.) */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openPage, SETTLED } from '../server/shot.ts';
 
-const [origin, data, outFile] = process.argv.slice(2);
+const record = process.argv.includes('--record');
+const [origin, data, outFile] = process.argv.slice(2).filter(x => x !== '--record');
+const BASELINE = join(process.cwd(), 'scripts/flow-baseline.json');
+const baseline = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : {};
+if (!record && !baseline.boxes) { console.error('check-flow: no baseline (scripts/flow-baseline.json): run with --record'); process.exit(2); }
 if (!origin || !data) { console.error('usage: node scripts/check-flow.mjs <studio origin> <test data folder> [out.json]'); process.exit(2); }
 if (/Documents\/CDP_Studio/.test(data)) { console.error('check-flow: refusing a designer\'s own data folder'); process.exit(2); }
 
@@ -73,8 +79,8 @@ const BOXES = `(() => { const sheet = document.querySelector('.sheet'); if (!she
   }
   return { boxes: out, h: sheet.getBoundingClientRect().height,
     bands: bands.map(b => ({ h: b.getBoundingClientRect().height, takenOut: !!b.querySelector('[data-taken-out]') })) }; })()`;
-const shoot = async (a, flow) => {
-  const page = await openPage(`${origin}/?shot=${encodeURIComponent(a.id)}&s=flow-gate${flow ? '&flow=1' : ''}`, a.size[0], 1000);
+const shoot = async a => {
+  const page = await openPage(`${origin}/?shot=${encodeURIComponent(a.id)}&s=flow-gate`, a.size[0], 1000);
   try {
     await page.eval(SETTLED, { ms: 90_000, what: `${a.id} never settled` });
     // Every web font in, and two frames drawn with them: measured before a font lands, a line comes out a size wider.
@@ -93,10 +99,17 @@ const shoot = async (a, flow) => {
   finally { await page.close(); }
 };
 
+if (record) {
+  const boxes = {};
+  for (const a of assets) { boxes[a.id] = await shoot(a); console.log(`recorded ${a.id}`); }
+  writeFileSync(BASELINE, JSON.stringify({ ...baseline, recorded: new Date().toISOString(), boxes }));
+  console.log(`check:flow: baseline recorded for ${assets.length} designs`); process.exit(0);
+}
 const report = [], faults = [];
 for (const a of assets) {
-  const off = await shoot(a, false), on = await shoot(a, true);
-  if (!off || !on) { faults.push(`${a.id}: no sheet drawn`); continue; }
+  const off = baseline.boxes[a.id], on = await shoot(a);
+  if (!off) { faults.push(`${a.id}: not in the baseline (a new board: record again)`); continue; }
+  if (!on) { faults.push(`${a.id}: no sheet drawn`); continue; }
   let n = 0, worst = 0; const bad = [], closed = [];
   // A section where a taken-out block gave up its room: how far it closed up (reported, not a fault).
   on.bands.forEach((b, i) => { if (b.takenOut && off.bands[i]) closed.push({ section: i, by: +(off.bands[i].h - b.h).toFixed(1) }); });
@@ -104,7 +117,7 @@ for (const a of assets) {
   for (const [k, b] of Object.entries(off.boxes)) {
     if (!open(b[4])) continue;
     const c = on.boxes[k];
-    if (!c) { bad.push({ k, err: 'missing with flow on' }); continue; }
+    if (!c) { bad.push({ k, err: 'missing (in the baseline)' }); continue; }
     n++;
     const err = Math.max(...b.slice(0, 4).map((v, i) => Math.abs(v - c[i])));
     worst = Math.max(worst, err);

@@ -469,10 +469,20 @@ export { pursuitOf };
  * Designer edits, identity and manual planning survive; only derived assets are
  * rebuilt. This is what removes reference-board phase duplicates from existing
  * campaigns as well as from newly created ones. */
+/** A CDP callout saved before it was the CPLP page (a 1400 x 700 Card Hero on its own): the page's size, from the spec
+ *  (cplpPage.ts) -- the canvas is as wide as the asset. */
+function cplpSized(s: Sheet): Sheet {
+  if (s.templateId !== 'cdp_campaigns') return s;
+  const spec = (f: string) => templateById(s.templateId)?.formats.find(x => x.format === f)?.size;
+  const stale = (a: Sheet['assets'][number]) => /^cplp-callout(-mobile)?$/.test(a.format) && !a.custom && !!spec(a.format)
+    && (a.size[0] !== spec(a.format)![0] || a.size[1] !== spec(a.format)![1]);
+  return s.assets.some(stale) ? { ...s, assets: s.assets.map(a => stale(a) ? { ...a, size: spec(a.format)! } : a) } : s;
+}
+
 export function migrateSheet(old: Sheet | (Omit<Sheet, 'v'> & { v: number })): Sheet {
   // v9: a parsed headline with no figure no longer replaces the offer.
   // v10: a send's urgency line, and whether the brief writes its body copy.
-  if (old.v >= 10) return old as Sheet;
+  if (old.v >= 10) return cplpSized(old as Sheet);
   const next = buildSheet(old.brief.text, old.templateId, old.name,
                           old.brief.html, old.brief.ai, old.plan);
   const variants = new Map(old.assets.map(a => [a.id, a.variant]));

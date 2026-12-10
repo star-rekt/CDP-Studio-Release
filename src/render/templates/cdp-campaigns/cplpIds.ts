@@ -13,6 +13,9 @@ export const CPLP_FORMATS = new Set(['brand-billboard', 'cplp-callout', 'cplp-ca
 
 /** Paid social is one ad in three sizes (the user, 2026-11-12): the 1x1, 4x5 and 9x16 share one design
  *  and one content (`paid/<scope>/<slot>`); the IG Story is a bucket of its own, frame by frame. */
+/** The homepage card in its two sizes (the user, 2026-12-10): one creative -- a brief asking for an HP card gets both,
+ *  filled alike, and the designer keeps either. */
+export const HP_SIZES = new Set(['hp-card', 'hp-card-4x3']);
 export const PAID_SIZES = new Set(['paid-social-1x1', 'paid-social-4x5', 'paid-social-9x16']);
 export const paidRoot = (assetId: string) => `paid/${assetId.split('/').slice(1).join('/')}`;
 /** The content an asset shares with others (a paid size with its set, a CPLP module with its desktop

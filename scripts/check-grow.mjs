@@ -1,18 +1,24 @@
 /** Gate 2 for auto layout as flow: copy that grows pushes what follows instead of running into it. Every board design
  *  in the flow gate's test campaign (scripts/check-flow.mjs writes it) is read for its text slots, then every line is
- *  made 1.5x and 2x as long -- as ordinary text edits, as a designer's retyping is -- and drawn with flow off (today)
- *  and on. Counted, for each: a text cut off at its section's edge, and a text running into another text, a button or
- *  a picture it doesn't touch on the board (a headline set over its photo by design isn't a fault). Each fault says
- *  whether the text flows (in an auto-layout frame) or keeps a fixed place on the board.
+ *  made 1.5x and 2x as long -- as ordinary text edits, as a designer's retyping is -- and drawn. Counted, for each: a
+ *  text cut off at its section's edge, and a text running into another text, a button or a picture it doesn't touch on
+ *  the board (a headline set over its photo by design isn't a fault). Each fault says whether the text flows (in an
+ *  auto-layout frame) or keeps a fixed place on the board.
  *
- *    node scripts/check-grow.mjs <studio origin> <test data folder> [out.json]   (after check-flow, same server)
+ *    node scripts/check-grow.mjs <studio origin> <test data folder> [out.json] [--record]   (after check-flow, same server)
  *
- *  Exits 1 when a flowing text is cut off or runs into something, or flow on does worse than flow off. */
-import { readFileSync, writeFileSync } from 'node:fs';
+ *  Exits 1 when a flowing text is cut off or runs into something, or when there are more faults in all than the
+ *  baseline: the boards drawn at their fixed places, recorded (`--record`) on 2026-12-10 before flow became the only way
+ *  they are drawn (scripts/flow-baseline.json, `grow`). */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openPage, SETTLED } from '../server/shot.ts';
 
-const [origin, data, outFile] = process.argv.slice(2).filter((x, i, all) => x !== '--only' && all[i - 1] !== '--only');
+const [origin, data, outFile] = process.argv.slice(2).filter((x, i, all) => x !== '--only' && x !== '--record' && all[i - 1] !== '--only');
+const record = process.argv.includes('--record');
+const BASELINE = join(process.cwd(), 'scripts/flow-baseline.json');
+const baseline = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : {};
+if (!record && !baseline.grow) { console.error('check-grow: no baseline (scripts/flow-baseline.json): run with --record'); process.exit(2); }
 if (!origin || !data) { console.error('usage: node scripts/check-grow.mjs <studio origin> <test data folder> [out.json]'); process.exit(2); }
 if (/Documents\/CDP_Studio/.test(data)) { console.error('check-grow: refusing a designer\'s own data folder'); process.exit(2); }
 const base = JSON.parse(readFileSync(join(data, 'Sessions', 'flow-gate.json'), 'utf8'));
@@ -41,8 +47,8 @@ const READ = `(() => { const sheet = document.querySelector('.sheet').getBoundin
     things.push({ k: key('B' + e.dataset.id), kind: 'button', box: [l - sheet.left, t - sheet.top, r - l, b - t], band: bands.indexOf(bandOf(e)), inside: [...e.querySelectorAll('.ed[data-id]')].map(x => x.dataset.id), up: up(e.parentElement) }); }
   return { things, bands: bands.map(b => at(b.getBoundingClientRect())), sheet: [0, 0, sheet.width, sheet.height] }; })()`;
 
-const shoot = async (session, a, flow) => {
-  const page = await openPage(`${origin}/?shot=${encodeURIComponent(a.id)}&s=${session}${flow ? '&flow=1' : ''}`, a.size[0], 1000);
+const shoot = async (session, a) => {
+  const page = await openPage(`${origin}/?shot=${encodeURIComponent(a.id)}&s=${session}`, a.size[0], 1000);
   try {
     await page.eval(SETTLED, { ms: 90_000, what: `${a.id} never settled` });
     await page.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))', { ms: 30_000, what: 'fonts' });
@@ -79,8 +85,8 @@ const longer = (s, k) => { const w = s.trim().split(/\s+/); if (!w[0]) return s;
 const report = [], faults = [];
 const totals = {};
 for (const a of base.assets) {
-  // The board's own words, and where everything sits with them (flow off: today's design).
-  const board = await shoot('flow-gate', a, false);
+  // The board's own words, and where everything sits with them (as the board has it: check-flow).
+  const board = await shoot('flow-gate', a);
   const known = pairsOf(board);
   // Only words a reader sees on the board: inside their section (a designer's notes, cut out of the email, aren't).
   const inside = t => { const b = t.band >= 0 ? board.bands[t.band] : board.sheet; return t.box[1] >= b[1] - 1 && t.box[1] + t.box[3] <= b[1] + b[3] + 1; };
@@ -90,24 +96,24 @@ for (const a of base.assets) {
     const name = `flow-grow-${String(k).replace('.', '-')}`;
     const text = Object.fromEntries(Object.entries(words).filter(([, v]) => v.trim()).map(([id, v]) => [id, longer(v, k)]));
     writeFileSync(join(data, 'Sessions', `${name}.json`), JSON.stringify({ ...base, id: name, name: `Flow grow ${k}x (test)`, edits: { ...base.edits, text } }));
-    for (const flow of [false, true]) {
-      const got = await shoot(name, a, flow);
+    {
+      const got = await shoot(name, a);
       const cut = got.things.filter(t => t.kind === 'text' && seen.has(t.k)).filter(t => { const b = t.band >= 0 ? got.bands[t.band] : got.sheet;
         return t.box[1] < b[1] - 1 || t.box[1] + t.box[3] > b[1] + b[3] + 1 || t.box[0] < b[0] - 1 || t.box[0] + t.box[2] > b[0] + b[2] + 1; });
       const hits = [...pairsOf(got)].filter(p => !known.has(p) && seen.has(p.split('|')[0]));
       // Held to the bar: a wrapping text, where keeping it clear is flow's job. A one-line label or button is the fit's
       // and the copy budget's; words in a freely laid-out card or callout are the copy budget's.
       const thing = k => got.things.find(x => x.k === k);
-      const row = { asset: a.id, k, flow,
+      const row = { asset: a.id, k,
         cut: cut.map(t => ({ k: t.k, flows: !!t.wraps && flowCut(t) })),
         hits: hits.map(p => { const [t, o] = p.split('|').map(thing); return { p, flows: !!t.wraps && flowPair(t, o) }; }) };
       report.push(row);
-      const tag = `${k}x flow ${flow ? 'on ' : 'off'}`;
+      const tag = `${k}x`;
       totals[tag] ??= { cut: 0, hits: 0, cutFlowing: 0, hitsFlowing: 0 };
       totals[tag].cut += cut.length; totals[tag].hits += hits.length;
       totals[tag].cutFlowing += row.cut.filter(t => t.flows).length; totals[tag].hitsFlowing += row.hits.filter(h => h.flows).length;
       console.log(`${a.id.padEnd(40)} ${tag}: ${String(cut.length).padStart(3)} cut off (${row.cut.filter(t => t.flows).length} flow's job), ${String(hits.length).padStart(3)} run into something (${row.hits.filter(h => h.flows).length} flow's job)`);
-      if (flow) {
+      if (!record) {
         for (const t of row.cut.filter(t => t.flows)) faults.push(`${a.id} ${k}x: ${t.k} is cut off at its section's edge`);
         for (const h of row.hits.filter(h => h.flows)) faults.push(`${a.id} ${k}x: ${h.p.replace('|', ' runs into ')}`);
       }
@@ -116,9 +122,13 @@ for (const a of base.assets) {
 }
 console.log('\ncheck:grow totals');
 for (const [tag, t] of Object.entries(totals)) console.log(`  ${tag}: ${t.cut} cut off (${t.cutFlowing} flowing), ${t.hits} run into something (${t.hitsFlowing} flowing)`);
+if (record) {
+  writeFileSync(BASELINE, JSON.stringify({ ...baseline, grow: Object.fromEntries(Object.entries(totals).map(([k, t]) => [k, t.cut + t.hits])) }));
+  console.log(`check:grow: baseline recorded (${Object.entries(totals).map(([k, t]) => `${k} ${t.cut + t.hits}`).join(', ')})`); process.exit(0);
+}
 for (const k of ['1.5x', '2x']) {
-  const off = totals[`${k} flow off`], on = totals[`${k} flow on `];
-  if (on && off && on.cut + on.hits > off.cut + off.hits) faults.push(`${k}: flow on does worse than flow off (${on.cut + on.hits} against ${off.cut + off.hits})`);
+  const now = totals[k], was = baseline.grow[k];
+  if (now && was !== undefined && now.cut + now.hits > was) faults.push(`${k}: more faults than the boards at their fixed places (${now.cut + now.hits} against ${was})`);
 }
 if (outFile) writeFileSync(outFile, JSON.stringify(report, null, 1));
 if (faults.length) { console.error(`check:grow: ${faults.length} faults`); for (const f of faults.slice(0, 80)) console.error('  ✗', f); process.exit(1); }

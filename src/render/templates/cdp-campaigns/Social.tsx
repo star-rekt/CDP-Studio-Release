@@ -25,7 +25,7 @@ import { useEdits } from '../../../edit/store';
 import { FeedCtx } from '../../../edit/feed';
 import { ZONE_LIST, photoFor } from '../../../model/compose';
 import { find } from '../../../model/media';
-import { CdpMove } from './Background';
+import { CdpMove, useFitColumn } from './Background';
 import { SOCIAL_LAYOUTS } from './socialLayouts';
 import { PAID_SIZES, paidRoot } from './cplpIds';
 
@@ -78,11 +78,25 @@ const fit = (b: Box, r?: number): Box => {
   const w = Math.min(b.width, b.height * r), h = w / r;
   return { left: b.left + (b.width - w) / 2, top: b.top + (b.height - h) / 2, width: w, height: h };
 };
-export function Logo({ id, src, fill, alt, b }: { id: string; src: string; fill: string; alt: string; b: Box }) {
+/** A logo's box by how big it looks (the user's feedback, 2026-12-10: a 2.3:1 lockup came out tiny on every story and
+ *  was enlarged slide by slide): the area a standard wordmark (Backcountry's, 5.5:1) has at the box's height, in the logo's
+ *  own shape, within the box's width and `grow` times its height. A wide wordmark is held by the box's width as before;
+ *  a compact logo isn't shrunk to the box's height. Past the box's height it grows down from the box's top (`top`), or
+ *  about its middle. With `grow` 1 it's the plain fit. */
+const WORDMARK = 543.83 / 98;
+const fitByArea = (b: Box, r: number | undefined, grow: number, anchor: 'top' | 'middle'): Box => {
+  if (!r || grow <= 1) return fit(b, r);
+  let w = Math.sqrt(b.height * b.height * WORDMARK * r), h = w / r;
+  const k = Math.min(1, b.width / w, b.height * grow / h); w *= k; h *= k;
+  // (Within its box it's centred as before; only one taller than the box grows down from the box's top.)
+  return { left: b.left + (b.width - w) / 2, top: anchor === 'top' && h > b.height ? b.top : b.top + (b.height - h) / 2, width: w, height: h };
+};
+export function Logo({ id, src, fill, alt, b, grow = 1, anchor = 'middle' }: { id: string; src: string; fill: string; alt: string; b: Box;
+  grow?: number; anchor?: 'top' | 'middle' }) {
   const { edits } = useEdits();
   const fed = useContext(FeedCtx)?.logo(fill === WHITE, id);
   const r = useAspect(mediaSrc(edits, id, fed ?? src) || src);
-  return <Media id={id} src={src} fill={fill} alt={alt} style={{ ...at(fit(b, r)), objectFit: 'contain' }} />;
+  return <Media id={id} src={src} fill={fill} alt={alt} style={{ ...at(fitByArea(b, r, grow, anchor)), objectFit: 'contain' }} />;
 }
 export const at = (b: Box): CSSProperties => ({ position: 'absolute', left: b.left, top: b.top, width: b.width, height: b.height });
 
@@ -113,13 +127,11 @@ export function CdpSocial({ asset, design }: { asset: SheetAsset; design?: strin
     <Picture id={`${id}/background/photo`} zone={zone} initialSrc={src} slot style={at({ left: 0, top: 0, width: W, height: H })} />;
   // The logo: the brief's brand where the library has it, else Backcountry's (recoloured for the ground).
   const brand = asset.media.brands?.[0], item = brand ? find(brand) : undefined;
-  const logo = (b: Box) => <Logo id={`${id}/brand/0`} src={item?.kind === 'brand' ? item.file : BC_LOGO}
-    fill={light ? INK : WHITE} alt={brand || 'Backcountry'} b={b} />;
-  const text = (key: 'headline' | 'line', value: string, b: Box, style: CSSProperties) => value
-    ? <Editable id={`${id}/${key}`} style={{ ...at(b), display: 'flex', flexDirection: 'column', justifyContent: 'center',
-      // A list the brief scripts ("1 Base… / 2 Mid… / 3 Shell…"), a line each.
-      whiteSpace: 'pre-line', ...style }}>{value}</Editable>
-    : null;
+  // (The top logo may grow to twice its box's height by visual area -- less in layout 3, whose headline starts below it;
+  // a logo at the foot sits by the button and keeps its box.)
+  const logo = (b: Box, grow = 1) => <Logo id={`${id}/brand/0`} src={item?.kind === 'brand' ? item.file : BC_LOGO}
+    fill={light ? INK : WHITE} alt={brand || 'Backcountry'} b={b} grow={grow} anchor="top" />;
+  const topGrow = layout === 'layout-3' ? 1.4 : 2;
   // The CTA: a link sticker on a story, a button on paid -- one block, moved as one.
   const button = (b: Box) => <CdpMove id={`${id}/cta/button`}>
     <div style={{ ...at(b), borderRadius: story ? b.height / 2 : 6 * k, background: story ? WHITE : light ? INK : WHITE,
@@ -132,7 +144,6 @@ export function CdpSocial({ asset, design }: { asset: SheetAsset; design?: strin
       ...type(story ? 40 : 44, condensed, 600, { color: story ? '#2A6BD1' : light ? WHITE : INK, textShadow: undefined, letterSpacing: '0.04em',
         textTransform: 'uppercase' }) }}>{story ? `🔗 ${cta}` : cta}</Editable>
   </CdpMove>;
-  const product = (b: Box) => <Picture id={`${id}/product/photo`} zone={zone} initialSrc={PHOTO.boards} slot style={at(b)} />;
 
   const sheet = (children: React.ReactNode, ground = INK) =>
     // The paid sizes share their content (id); each places it on its own (PlaceLens): moving one size's button moves it there only.
@@ -145,6 +156,30 @@ export function CdpSocial({ asset, design }: { asset: SheetAsset; design?: strin
   const logoTop = box(0.3, 0, 0.4, 0.07);
   const logoBottom = box(0.34, 0.92, 0.32, 0.08);
 
+  // The headline and the line in one column (auto layout, the user 2026-12-10): each at least its box and centred in it
+  // as before, so a longer one pushes the other instead of running into it. A column at the top grows down; one over the
+  // button grows up. The frame can't grow: past its room the type steps down (useFitColumn). An empty line keeps its room.
+  const boxes = layout === 'layout-3' ? { h: box(0, 0.1, 1, 0.2), l: box(0.08, 0.3, 0.84, 0.1), at: 'top' as const }
+    : layout === 'layout-4' ? { h: box(0, 0, 0.9, 0.16), l: box(0, 0.16, 0.8, 0.1), at: 'top' as const }
+    : layout === 'layout-5' ? { h: box(0, 0, 1, 0.14), l: box(0.05, 0.14, 0.9, 0.07), at: 'top' as const }
+    : layout === 'layout-2' ? { h: box(0, tall ? 0.7 : 0.62, 1, 0.12), l: box(0.05, tall ? 0.81 : 0.74, 0.9, 0.08), at: 'bottom' as const }
+    : { h: box(0, tall ? 0.62 : 0.52, 1, 0.14), l: box(0.06, tall ? 0.76 : 0.68, 0.88, 0.1), at: 'bottom' as const };
+  // (Layouts 4 and 5: the product -- and 5's torn panel -- below the words take what's left, to 60% of their height.)
+  const product4 = box(0.05, 0.28, 0.9, tall ? 0.54 : 0.5), panel5 = box(0.02, 0.24, 0.96, tall ? 0.58 : 0.54), product5 = box(0.08, 0.27, 0.84, tall ? 0.52 : 0.48);
+  const lineEnd = boxes.l.top + boxes.l.height;
+  const [column, fitScale] = useFitColumn(boxes.at === 'bottom' ? { top: logoTop.top + logoTop.height + S.h * 0.02 }
+    : layout === 'layout-4' ? { bottom: lineEnd + product4.height * 0.4 } : layout === 'layout-5' ? { bottom: lineEnd + panel5.height * 0.4 }
+    : { bottom: ctaBox.top - S.h * 0.02 });
+  const left = Math.min(boxes.h.left, boxes.l.left);
+  const cell = (key: 'headline' | 'line', value: string, b: Box, gap: number, { margin: _m, ...style }: CSSProperties) => value
+    ? <Editable id={`${id}/${key}`} style={{ width: b.width, minHeight: b.height, marginLeft: b.left - left, display: 'flex', flexDirection: 'column',
+      justifyContent: 'center', flex: 'none', boxSizing: 'border-box', whiteSpace: 'pre-line', ...style, marginTop: gap }}>{value}</Editable>
+    : <div style={{ width: b.width, height: b.height, marginLeft: b.left - left, marginTop: gap, flex: 'none' }} />;
+  const words = (hs: CSSProperties, ls: CSSProperties) => <div ref={column} style={{ display: 'flex', flexDirection: 'column', flex: 'none' }}>
+    {cell('headline', headline, boxes.h, 0, hs)}{cell('line', line, boxes.l, boxes.l.top - boxes.h.top - boxes.h.height, ls)}</div>;
+  const copy = (hs: CSSProperties, ls: CSSProperties) => <div style={{ position: 'absolute', left,
+    ...(boxes.at === 'top' ? { top: boxes.h.top } : { bottom: H - lineEnd }), display: 'flex', flexDirection: 'column' }}>{words(hs, ls)}</div>;
+
   switch (layout) {
     case 'layout-2': return sheet(<>
       {background(PHOTO.slope)}
@@ -154,43 +189,46 @@ export function CdpSocial({ asset, design }: { asset: SheetAsset; design?: strin
       <Picture id={`${id}/frame/photo`} zone={zone} initialSrc={PHOTO.framed} slot
         initialCrop={tall ? [[0.26613, -0.44127, 0.54985], [0.3195, 0.68062, -8e-05]] : undefined}
         style={{ ...at({ left: W * 88 / 1080, top: H * 111 / 1920, width: W * 904 / 1080, height: H * 1699 / 1920 }), overflow: 'hidden' }} />
-      {logo(logoTop)}
-      {text('headline', headline, box(0, tall ? 0.7 : 0.62, 1, 0.12), type(64, serif, 600, { textAlign: 'center' }))}
-      {text('line', line, box(0.05, tall ? 0.81 : 0.74, 0.9, 0.08), type(32, sans, 500, { textAlign: 'center' }))}
+      {logo(logoTop, topGrow)}
+      {copy(type(64 * fitScale, serif, 600, { textAlign: 'center' }), type(32 * fitScale, sans, 500, { textAlign: 'center' }))}
       {button(ctaBox)}
     </>);
     case 'layout-3': return sheet(<>
       {background(PHOTO.skier)}
-      {logo(logoTop)}
-      {text('headline', headline, box(0, 0.1, 1, 0.2), type(96, serif, 600, { textAlign: 'center' }))}
-      {text('line', line, box(0.08, 0.3, 0.84, 0.1), type(34, condensed, 600, { textAlign: 'center', letterSpacing: '0.05em', textTransform: 'uppercase' }))}
+      {logo(logoTop, topGrow)}
+      {copy(type(96 * fitScale, serif, 600, { textAlign: 'center' }), type(34 * fitScale, condensed, 600, { textAlign: 'center', letterSpacing: '0.05em', textTransform: 'uppercase' }))}
       {button(ctaBox)}
     </>);
     case 'layout-4': return sheet(<>
       {/* A light ground for the dark type: a photo slot of its own, which the brief's photos don't fill. */}
       <Picture id={`${id}/ground/photo`} zone={zone} initialSrc={PHOTO.paper} slot style={at({ left: 0, top: 0, width: W, height: H })} />
-      {text('headline', headline, box(0, 0, 0.9, 0.16), type(72, serif, 600, { textAlign: 'left' }))}
-      {text('line', line, box(0, 0.16, 0.8, 0.1), type(32, sans, 500, { textAlign: 'left' }))}
-      {product(box(0.05, 0.28, 0.9, tall ? 0.54 : 0.5))}
+      <div style={{ position: 'absolute', left, top: boxes.h.top, height: product4.top + product4.height - boxes.h.top, display: 'flex', flexDirection: 'column' }}>
+        {words(type(72 * fitScale, serif, 600, { textAlign: 'left' }), type(32 * fitScale, sans, 500, { textAlign: 'left' }))}
+        <Picture id={`${id}/product/photo`} zone={zone} initialSrc={PHOTO.boards} slot style={{ position: 'relative', width: product4.width,
+          marginLeft: product4.left - left, marginTop: product4.top - lineEnd, flex: '1 1 0', minHeight: product4.height * 0.6 }} />
+      </div>
       {story ? logo(box(0.62, 0.84, 0.38, 0.05)) : logo(logoBottom)}
       {button(story ? ctaBox : box(0.22, 0.8, 0.56, 0.1))}
     </>, SANDSTONE);
     case 'layout-5': return sheet(<>
       {background(PHOTO.rider)}
-      {text('headline', headline, box(0, 0, 1, 0.14), type(80, serif, 600, { textAlign: 'center' }))}
-      {text('line', line, box(0.05, 0.14, 0.9, 0.07), type(34, sans, 500, { textAlign: 'center' }))}
-      {/* The torn-paper panel: a photo slot (the board's paper), the product cut out on it. */}
-      <Picture id={`${id}/panel/photo`} zone={zone} initialSrc={PHOTO.paper} slot
-        style={{ ...at(box(0.02, 0.24, 0.96, tall ? 0.58 : 0.54)), clipPath: TORN }} />
-      {product(box(0.08, 0.27, 0.84, tall ? 0.52 : 0.48))}
+      <div style={{ position: 'absolute', left, top: boxes.h.top, height: panel5.top + panel5.height - boxes.h.top, display: 'flex', flexDirection: 'column' }}>
+        {words(type(80 * fitScale, serif, 600, { textAlign: 'center' }), type(34 * fitScale, sans, 500, { textAlign: 'center' }))}
+        {/* The torn-paper panel: a photo slot (the board's paper), the product cut out on it. */}
+        <div style={{ position: 'relative', width: panel5.width, marginLeft: panel5.left - left, marginTop: panel5.top - lineEnd, flex: '1 1 0', minHeight: panel5.height * 0.6 }}>
+          <Picture id={`${id}/panel/photo`} zone={zone} initialSrc={PHOTO.paper} slot
+            style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', clipPath: TORN }} />
+          <Picture id={`${id}/product/photo`} zone={zone} initialSrc={PHOTO.boards} slot style={{ position: 'absolute', left: product5.left - panel5.left,
+            top: product5.top - panel5.top, right: panel5.left + panel5.width - product5.left - product5.width, bottom: panel5.top + panel5.height - product5.top - product5.height }} />
+        </div>
+      </div>
       {story ? <>{logo(box(0.34, tall ? 0.83 : 0.79, 0.32, 0.055))}{button(ctaBox)}</> : logo(logoBottom)}
       {!story && button(box(0.22, tall ? 0.83 : 0.8, 0.56, 0.08))}
     </>);
     default: return sheet(<>
       {background(PHOTO.couple)}
-      {logo(logoTop)}
-      {text('headline', headline, box(0, tall ? 0.62 : 0.52, 1, 0.14), type(72, serif, 600, { textAlign: 'center' }))}
-      {text('line', line, box(0.06, tall ? 0.76 : 0.68, 0.88, 0.1), type(34, sans, 500, { textAlign: 'center' }))}
+      {logo(logoTop, topGrow)}
+      {copy(type(72 * fitScale, serif, 600, { textAlign: 'center' }), type(34 * fitScale, sans, 500, { textAlign: 'center' }))}
       {button(ctaBox)}
     </>);
   }

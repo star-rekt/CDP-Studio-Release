@@ -17,7 +17,8 @@ import { BriefFiles } from '../edit/feed';
 import { templateById } from '../templates/registry';
 import { specById } from '../templates/spec';
 import { One } from '../render/One';
-import { Ctx, EMPTY, FRESH_PIC, useEdits, type Edits } from '../edit/store';
+import { Ctx, EMPTY, FRESH_PIC, useEdits, sizeOf as scaleOf, type Edits } from '../edit/store';
+import { SOCIAL_FORMATS } from '../render/templates/cdp-campaigns/socialLayouts';
 import { PicturePanel } from '../edit/Picture';
 import { Swatches, SizeRow, PositionRow, GroupRow } from '../edit/Controls';
 import { Marquee } from '../edit/Marquee';
@@ -41,7 +42,7 @@ import { logosForBrand, wordmarkLogos } from '../model/brandLogos';
 import { isCdpBrief, readCdpBrief, skusIn } from '../model/cdpBrief';
 import { cdpBriefEmail, cdpOwnParts, cdpSecondaryTexts, isButtonField } from '../render/templates/cdp-campaigns/sections';
 import { textRolesOf } from '../render/templates/cdp-campaigns/understand';
-import { PAID_SIZES, paidRoot } from '../render/templates/cdp-campaigns/cplpIds';
+import { HP_SIZES, PAID_SIZES, paidRoot } from '../render/templates/cdp-campaigns/cplpIds';
 import { cdpHas } from '../render/templates/cdp-campaigns/Cdp';
 import { PlaceLens, lens } from '../edit/placeLens';
 import type { GifRecipe } from '../gif/recipe';
@@ -273,6 +274,10 @@ function Campaigns() {
     const added = rebuilt.assets.filter(a => !old.has(a.id));
     if (!same || !s.content || !added.length || rebuilt.templateId !== 'cdp_campaigns') return rebuilt;
     const filled = cdpFill({ ...rebuilt, assets: added }, s.content, s.reads ?? {}, library).sheet;
+    // (A homepage card added in its other size says what its twin already says: one creative, HP_SIZES.)
+    const twinOf = (a: SheetAsset) => HP_SIZES.has(a.format) ? rebuilt.assets.find(x => x !== a && HP_SIZES.has(x.format) && old.has(x.id)
+      && x.id.split('/').slice(1).join('/') === a.id.split('/').slice(1).join('/')) : undefined;
+    filled.assets = filled.assets.map(a => { const t = twinOf(a); return t ? { ...a, copy: t.copy } : a; });
     const fresh = new Map(filled.assets.map(a => [a.id, a]));
     return { ...rebuilt, assets: rebuilt.assets.map(a => fresh.get(a.id) ?? a), edits: { ...rebuilt.edits, text: filled.edits.text },
       assign: filled.assign, photoOrder: s.photoOrder };
@@ -779,6 +784,18 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           <h4>Size</h4><SizeRow id={picked!} /><h4>Position</h4><PositionRow id={picked!} /></>}
         {kind === 'photo' && <PicturePanel id={picked!} />}
         {kind === 'media' && <><MediaControls id={picked!} />
+          {/* Fit all (the user's feedback, 2026-12-10: a logo enlarged by hand on each of six stories): this logo's size on
+              every other social and story of the campaign -- each keeps its own size under its own id. */}
+          {(() => {
+            const slot = /\/brand\/\d+$/.exec(picked!)?.[0];
+            if (!slot || !SOCIAL_FORMATS.has(a.format)) return null;
+            const others = sheet.assets.filter(x => x.id !== a.id && SOCIAL_FORMATS.has(x.format));
+            if (!others.length) return null;
+            const scale = scaleOf(api.edits, `${a.id}${slot}`);
+            return <><h4>Fit all</h4>
+              <p className="st-quiet">This logo at {Math.round(scale * 100)}% on every social and story ({others.length} more).</p>
+              <button onClick={() => others.forEach(x => api.resize(`${x.id}${slot}`, scale))}>Use this logo size everywhere</button></>;
+          })()}
           <LibraryPanel selected={picked} assets={[{ id: a.id, label: a.label, size: a.size }]} /></>}
         {kind === 'text' && (() => { const g = document.querySelector(`[data-id="${CSS.escape(picked!)}"]`)?.closest<HTMLElement>('.mv[data-id]')?.dataset.id;
           return g ? <p><button className="st-link" onClick={() => api.select(g)}>Select the whole button</button> to size or place it.</p> : null; })()}
@@ -1007,7 +1024,12 @@ function Start({ onOpen }: { onOpen: (s: Sheet) => void }) {
           if (checked.dropped.length) lines.push(`Not used (not the brief\u2019s own words): ${checked.dropped.join(' | ')}`);
           // Assets the brief asks for that its labels didn't say the way the brief reader looks for: built too.
           const asked = deliverableFormats(content), have = new Set(sheet.assets.map(x => x.format));
-          const extra = Object.entries(asked).filter(([f]) => !have.has(f));
+          // (Only where the brief's WHERE allows it -- it ticks that placement, or "Other" described below: a copy-template
+          // form inside a paid-social-only brief made Claude read a landing page and an email that weren't asked for.)
+          const where = readCdpBrief(text).where;
+          // (And an email Claude read is the secondary email the campaign already has, not a primary one besides it.)
+          const extra = Object.entries(asked).filter(([f]) => !have.has(f) && (!where || where.other || where.formats.includes(f))
+            && !(f === 'email-body' && have.has('secondary-email')));
           if (extra.length) {
             sheet = { ...buildSheet(text, templateId, name.trim(), html, ai, { formats: [...have, ...extra.map(([f]) => f)], quantities: Object.fromEntries(extra) }),
               ...(media.length ? { media } : {}) };

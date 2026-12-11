@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { bundledImage, figmaDocument } from '../server/export.ts';
+import { createRequire } from 'node:module';
 
 const paths = [
   '/reference/flash-hero-photo.png',
@@ -28,4 +29,25 @@ assert.equal(Object.keys(assets).length + Object.keys(vectors).length, paths.len
 await assert.rejects(figmaDocument('smoke', 'Smoke', 'test', [], 'http://localhost:5178',
   { build: [{ ...brief.build[0], layers: [{ type: 'image', src: 'media/reference/not-here.png' }] }] }),
   /Export image not found/);
-console.log('Figma export: one frame, exact used media, missing media fails');
+
+// Figma takes only PNG, JPEG and GIF in RGB ("Image type is unsupported"): a CMYK JPEG (a brief's print logo), a WebP
+// and a 16-bit PNG each go as an 8-bit sRGB JPEG or PNG.
+const sharp = createRequire(import.meta.url)('sharp') as typeof import('sharp');
+const base = () => sharp({ create: { width: 40, height: 20, channels: 3, background: { r: 200, g: 30, b: 40 } } });
+const odd = {
+  cmyk: await base().toColourspace('cmyk').jpeg().toBuffer(),
+  webp: await base().webp().toBuffer(),
+  png16: await base().toColourspace('rgb16').png().toBuffer(),
+};
+assert.equal((await sharp(odd.cmyk).metadata()).space, 'cmyk');
+assert.equal((await sharp(odd.png16).metadata()).depth, 'ushort');
+const mime = { cmyk: 'image/jpeg', webp: 'image/webp', png16: 'image/png' } as const;
+const oddDoc = await figmaDocument('smoke', 'Smoke', 'test', [], 'http://localhost:5178', { build: [{ ...brief.build[0],
+  layers: Object.entries(odd).map(([k, b]) => ({ type: 'image', src: `data:${mime[k as keyof typeof mime]};base64,${b.toString('base64')}` })) }] });
+const sent = Object.values(oddDoc.assets as Record<string, string>);
+assert.equal(sent.length, 3);
+for (const b64 of sent) {
+  const m = await sharp(Buffer.from(b64, 'base64')).metadata();
+  assert.ok(['png', 'jpeg'].includes(m.format!) && m.space === 'srgb' && m.depth === 'uchar', `sent as ${m.format} ${m.space} ${m.depth}`);
+}
+console.log('Figma export: one frame, exact used media, missing media fails; CMYK, WebP and 16-bit pictures sent as sRGB');

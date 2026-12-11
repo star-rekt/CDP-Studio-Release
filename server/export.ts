@@ -416,8 +416,10 @@ type BriefShape = {
 };
 
 /** Figma refuses a picture over 4096 px on either side (createImage: "Image is too large"). Only those are scaled down
- *  -- to 4096 on the long side, in their own format; every other picture goes at full resolution. sharp comes from
- *  the desktop app's native modules (SAC_STUDIO_NATIVE), else the project's, as the background remover's does. */
+ *  -- to 4096 on the long side; every other picture goes at full resolution. It also takes only PNG, JPEG and GIF in
+ *  RGB ("Image type is unsupported"): anything else -- a brief's print logo saved as a CMYK JPEG (Helly Hansen's,
+ *  2026-12-11), a WebP, a 16-bit PNG -- goes as an sRGB JPEG (a JPEG) or PNG. sharp comes from the desktop app's
+ *  native modules (SAC_STUDIO_NATIVE), else the project's, as the background remover's does. */
 const FIGMA_MAX = 4096;
 let sharpLib: typeof import('sharp') | null | undefined;
 const sharpOf = () => {
@@ -430,10 +432,13 @@ async function figmaSized(raw: Buffer, src: string): Promise<Buffer> {
   const sharp = sharpOf();
   if (!sharp) return raw;
   const meta = await sharp(raw).metadata().catch(() => null);
-  if (!meta?.width || !meta.height || Math.max(meta.width, meta.height) <= FIGMA_MAX) return raw;
-  const img = sharp(raw).rotate().resize({ width: FIGMA_MAX, height: FIGMA_MAX, fit: 'inside' });
-  return /\.jpe?g$/i.test(src) || meta.format === 'jpeg' ? img.jpeg({ quality: 92 }).toBuffer()
-    : meta.format === 'webp' ? img.webp({ quality: 92 }).toBuffer() : img.png().toBuffer();
+  if (!meta?.width || !meta.height) return raw;
+  const big = Math.max(meta.width, meta.height) > FIGMA_MAX;
+  const odd = !['png', 'jpeg', 'gif'].includes(meta.format ?? '') || meta.space === 'cmyk' || (!!meta.depth && meta.depth !== 'uchar');
+  if (!big && !odd) return raw;
+  const img = (big ? sharp(raw).rotate().resize({ width: FIGMA_MAX, height: FIGMA_MAX, fit: 'inside' }) : sharp(raw).rotate())
+    .toColourspace('srgb');
+  return /\.jpe?g$/i.test(src) || meta.format === 'jpeg' ? img.jpeg({ quality: 92 }).toBuffer() : img.png().toBuffer();
 }
 
 /** The face the studio draws a family at a weight with, from its own @font-face list (public/fonts/fonts.css): the

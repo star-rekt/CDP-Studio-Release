@@ -2678,9 +2678,12 @@ async function figmaSized(raw, src) {
   const sharp = sharpOf();
   if (!sharp) return raw;
   const meta = await sharp(raw).metadata().catch(() => null);
-  if (!meta?.width || !meta.height || Math.max(meta.width, meta.height) <= FIGMA_MAX) return raw;
-  const img = sharp(raw).rotate().resize({ width: FIGMA_MAX, height: FIGMA_MAX, fit: "inside" });
-  return /\.jpe?g$/i.test(src) || meta.format === "jpeg" ? img.jpeg({ quality: 92 }).toBuffer() : meta.format === "webp" ? img.webp({ quality: 92 }).toBuffer() : img.png().toBuffer();
+  if (!meta?.width || !meta.height) return raw;
+  const big = Math.max(meta.width, meta.height) > FIGMA_MAX;
+  const odd = !["png", "jpeg", "gif"].includes(meta.format ?? "") || meta.space === "cmyk" || !!meta.depth && meta.depth !== "uchar";
+  if (!big && !odd) return raw;
+  const img = (big ? sharp(raw).rotate().resize({ width: FIGMA_MAX, height: FIGMA_MAX, fit: "inside" }) : sharp(raw).rotate()).toColourspace("srgb");
+  return /\.jpe?g$/i.test(src) || meta.format === "jpeg" ? img.jpeg({ quality: 92 }).toBuffer() : img.png().toBuffer();
 }
 async function facesFor(used) {
   const css = await readFile11(join20(PUBLIC, "fonts", "fonts.css"), "utf8").catch(() => "");

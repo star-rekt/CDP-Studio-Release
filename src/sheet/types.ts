@@ -28,6 +28,8 @@ export type Copy = {
   title?: string;         // named campaign, separate from the offer or phase
   dates?: string;         // exact date range, for formats with room to show it
   subject?: string;
+  /** An email's sender name (Backcountry's copy style guide: always "Backcountry | [info]"). */
+  sender?: string;
   preview?: string;
   eyebrow?: string;
   lead?: string;        // 'EXTRA' -- the word above the number
@@ -130,6 +132,10 @@ export type Sheet = {
     design?: string;
     /** Written by Claude from the brief (an asset the brief gives no copy of its own): `from` is empty. */
     written?: boolean }>;
+  /** Lines the fill wrote and the copy style guide changed (src/model/copyGuide.ts): the words before, the guide's, which
+   *  of its rules, and whether the brief's original was put back (then the guide leaves it be). By slot id; an email's
+   *  subject line and preview by `<asset id>#subject` / `#preview`. */
+  styled?: Record<string, { from: string; text: string; rules: string[]; declined?: boolean }>;
   /** Copy the brief supplies that the fill placed in no asset: listed in the Copy panel of the asset it's for (every
    *  asset's, for the whole campaign's), so nothing the brief gave is dropped without anyone seeing it. */
   unplaced?: { text: string; for: string; role: string; part?: string }[];

@@ -34,10 +34,13 @@ import { readBrief } from '../model/brief';
 import { readBriefWithAi, readContent, understandFiles } from '../ai/client';
 import { briefAssetOf, checkContent, contentFromReader, deliverableFormats, type Content } from '../model/briefContent';
 import { applyComposition, applyAssetContent, applyCampaign, checkComposition, composeRequest, storyOf } from '../sheet/compose';
+import { guideLength, nameCore, overCount, proofEnvelope, styleLine, type GuideRole } from '../model/copyGuide';
+import { applyGuide, campaignGuide, guideRoles, textKinds } from '../sheet/copyGuidePass';
 import { RULES } from '../sheet/contracts';
 import type { Composition } from '../sheet/compose';
 import type { Campaign } from '../../server/campaign';
-import { cdpFill, carryDesignPictures, cdpTwins, paidHasOwnCopy, unplacedLines, writtenPaidCopy } from '../sheet/cdpFill';
+import { cdpFill, carryDesignPictures, cdpTwins, unplacedLines } from '../sheet/cdpFill';
+import { socialNeeds, writtenSocialCopy } from '../sheet/socialCopy';
 import { logosForBrand, wordmarkLogos } from '../model/brandLogos';
 import { isCdpBrief, readCdpBrief, skusIn } from '../model/cdpBrief';
 import { cdpBriefEmail, cdpOwnParts, cdpSecondaryTexts, isButtonField } from '../render/templates/cdp-campaigns/sections';
@@ -279,8 +282,9 @@ function Campaigns() {
       && x.id.split('/').slice(1).join('/') === a.id.split('/').slice(1).join('/')) : undefined;
     filled.assets = filled.assets.map(a => { const t = twinOf(a); return t ? { ...a, copy: t.copy } : a; });
     const fresh = new Map(filled.assets.map(a => [a.id, a]));
-    return { ...rebuilt, assets: rebuilt.assets.map(a => fresh.get(a.id) ?? a), edits: { ...rebuilt.edits, text: filled.edits.text },
-      assign: filled.assign, photoOrder: s.photoOrder };
+    // (The added assets' lines held to the copy style guide.)
+    return applyGuide({ ...rebuilt, assets: rebuilt.assets.map(a => fresh.get(a.id) ?? a), edits: { ...rebuilt.edits, text: filled.edits.text },
+      assign: filled.assign, photoOrder: s.photoOrder }, rebuilt);
   });
   // Fewer than one removes the type. An email and its header are one: a
   // send's header is its email's top, so their counts go together.
@@ -444,7 +448,9 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
   // (the measure below), so a line that doesn't is the brief's (a button's copy set from the brief, not typed) or typed.
   // A problem is never left under More copy.
   const cdp = sheet.templateId === 'cdp_campaigns';
-  const listed = (f: Fld) => mainLine(f) || (cdp && f.role === 'body') || (cdp && !!fits[f.id] && fits[f.id].status !== 'ok' && !!f.text.trim());
+  const listed = (f: Fld) => mainLine(f) || (cdp && f.role === 'body') || (cdp && !!fits[f.id] && fits[f.id].status !== 'ok' && !!f.text.trim())
+    // (A line the copy style guide changed: listed, its original a click away.)
+    || (cdp && !!styledFor(sheet, a.id, f));
   const fittable = listed;
   // A line's name: in CDP, what it is by its size (a board's layer names are its own campaign's words -- "Ciasma
   // goggles"); elsewhere its role, else its id.
@@ -467,6 +473,38 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
   };
   // The line selected on the asset, if it's one of these.
   const pickedLine = fields.find(f => f.id === api.selected);
+  // Proofing against Backcountry's copy style guide (copyGuide.ts): what a line still breaks -- typed by hand, or the
+  // brief's original kept (not flagged: the designer's call) -- with the guide's version a click away; over the guide's
+  // character count for its asset; an email's subject line and preview (~40 each, an emoji in one of them).
+  const guideCtx = useMemo(() => cdp ? campaignGuide(sheet) : undefined, [cdp, sheet.brief?.text, sheet.content, sheet.layout?.campaign]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slotKinds = useMemo(() => cdp ? textKinds(sheet) : undefined, [cdp, sheet.assets]); // eslint-disable-line react-hooks/exhaustive-deps
+  const roleOfSlot = useMemo(() => guideRoles(sheet), [sheet.content, sheet.layout?.campaign]); // eslint-disable-line react-hooks/exhaustive-deps
+  const proofFor = (f: Fld): Proof | undefined => {
+    if (!guideCtx || !slotKinds) return undefined;
+    const value = sheet.edits.text[f.id] ?? f.text, st = sheet.styled?.[f.id];
+    const ai = sheet.aiFit?.[f.id];
+    if (!value.trim() || (st?.declined && value === st.from) || (ai?.declined && value === ai.from)) return undefined;
+    const env = /^(?:Sender Name: [^\n]*\n)?SL: ([^\n]*)\nP(?:review|H): ([\s\S]*)$/.exec(value);
+    if (env) {
+      const [, subject, preview] = env, notes = proofEnvelope(subject, preview.trim());
+      const kept = [`${a.id}#subject`, `${a.id}#preview`].some(k => sheet.styled?.[k]?.declined);
+      const s1 = styleLine(subject, 'subject', guideCtx), s2 = styleLine(preview, 'subject', guideCtx);
+      const fix = !kept && (s1.text !== subject || s2.text !== preview) ? value.replace(`SL: ${subject}`, `SL: ${s1.text}`).replace(`: ${preview}`, `: ${s2.text}`) : undefined;
+      const rules = [...new Set([...s1.rules, ...s2.rules])];
+      if (fix) notes.unshift(`Not to the copy guide: ${rules.join(', ')}`);
+      return notes.length ? { notes, fix, rules } : undefined;
+    }
+    const k = slotKinds.get(f.id); if (!k) return undefined;
+    const role = roleOfSlot(f.id, k, value), s = styleLine(value, role, guideCtx), notes: string[] = [];
+    const fix = s.text !== value ? s.text : undefined;
+    if (fix) notes.push(`Not to the copy guide: ${s.rules.join(', ')}`);
+    const n = guideLength(k.format, role);
+    if (n && overCount(value.length, n)) notes.push(`Over the guide's ~${n} characters (${value.length})`);
+    return notes.length ? { notes, fix, rules: s.rules } : undefined;
+  };
+  // The campaign's product names, as the words that make each (copyGuide.ts nameCore): a line that is one is never cut.
+  const nameCores = useMemo(() => new Set([...(sheet.layout?.campaign?.products ?? []).map(p => p.name), ...(sheet.content?.products ?? []).map(p => p.name)]
+    .filter((n): n is string => !!n).map(n => nameCore(n, sheet.content?.brand))), [sheet.layout?.campaign?.products, sheet.content]);
   // How each line fits now, measured as the studio's copy check measures it.
   const [fits, setFits] = useState<Record<string, FieldFit>>({});
   // (Measured again as the drawing settles -- a design's fonts and pictures arriving after its first frame, the
@@ -491,6 +529,14 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
         // (Its text as written, not innerText: a capitalised line reads "UP" there, the board's "Up".)
         if (el) out[f.id] = sheet.templateId === 'cdp_campaigns' && (el.textContent ?? '').trim() === f.text.trim()
           ? { status: 'ok', chars: f.text.length, ideal: 0, max: f.text.length, note: '' } : measureField(el, el.innerText);
+        // A product's name is never cut (the user, 2026-12-15): one too long for its box is fitted to it -- the type
+        // steps down -- and said so, never "Cut 10 characters" in red.
+        const m = out[f.id];
+        if (el && m && m.status !== 'ok' && sheet.templateId === 'cdp_campaigns' && nameCores.has(nameCore(el.innerText, sheet.content?.brand))) {
+          let design = 0; try { design = (JSON.parse(el.closest<HTMLElement>('[data-fit]')?.dataset.fit ?? '{}') as { designSize?: number }).designSize ?? 0; } catch { /* none */ }
+          const pct = design ? Math.round(parseFloat(getComputedStyle(el).fontSize) / design * 100) : 0;
+          out[f.id] = { ...m, status: 'contract', ideal: 0, note: `Product name kept whole${pct ? ` · type at ${pct}%` : ''}` };
+        }
       }
       setFits(f => JSON.stringify(f) === JSON.stringify(out) ? f : out);
     }, 120);
@@ -512,17 +558,23 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
     const key = (f: Fld) => `${f.id}@${a.variant}#${fitOf(f)?.tries ?? 0}#${sheet.edits.text[f.id] ?? f.text}`;
     const want = fields.filter(f => fittable(f) && fits[f.id]?.status === 'wrap' && (!fitOf(f) || again(f) || back(f)) && !asking.current.has(key(f)))
       .map(f => ({ f, v: sheet.edits.text[f.id] ?? f.text, second: again(f) }))
-      .filter(({ v }) => v.trim() && !/[%$€£]|\b\d{1,2}\/\d{1,2}\b|\bcode\b|T&C|\bvalid\b|\boffer\b|\bterms\b/i.test(v));
+      .filter(({ v }) => v.trim() && !/[%$€£]|\b\d{1,2}\/\d{1,2}\b|\bcode\b|T&C|\bvalid\b|\boffer\b|\bterms\b/i.test(v))
+      // (A line that is a product's name alone: never sent -- the name stays whole, the type steps down or wraps.)
+      .filter(({ v }) => !nameCores.has(nameCore(v, sheet.content?.brand)));
     if (!want.length) return;
     for (const { f } of want) asking.current.add(key(f));
     const role = (f: Fld) => { const n = nameFor(f); return n === 'Button' ? 'button' : n === 'Title' ? 'title' : 'line'; };
     void fetch('/ai/fit', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ lines: want.map(({ f, v, second }) => ({ id: f.id, role: role(f), text: v, max: second ? Math.floor(fits[f.id].max * 0.85) : fits[f.id].max, brand: sheet.content?.brand })) }) })
+      // (The campaign's product names go with them: a fit never shortens one.)
+      body: JSON.stringify({ lines: want.map(({ f, v, second }) => ({ id: f.id, role: role(f), text: v, max: second ? Math.floor(fits[f.id].max * 0.85) : fits[f.id].max, brand: sheet.content?.brand,
+        names: [...new Set([...(sheet.layout?.campaign?.products ?? []).map(p => p.name), ...(sheet.content?.products ?? []).map(p => p.name)].filter((n): n is string => !!n))] })) }) })
       .then(r => r.json()).then((j: { lines?: { id: string; text: string; reworded: boolean }[] }) => setSheet(s => {
         if (!s || !j.lines?.length) return s;
-        const text = { ...s.edits.text }, aiFit = { ...(s.aiFit ?? {}) };
-        for (const l of j.lines) {
-          const asked = want.find(w => w.f.id === l.id);
+        const text = { ...s.edits.text }, aiFit = { ...(s.aiFit ?? {}) }, guide = campaignGuide(s);
+        for (const l0 of j.lines) {
+          const asked = want.find(w => w.f.id === l0.id);
+          // Claude's fit held to the copy style guide, as the first pass's lines are.
+          const l = asked ? { ...l0, text: styleLine(l0.text, ({ title: 'header', line: 'subheader', button: /^(email-|secondary-email)/.test(a.format) ? 'email-button' : 'button' } as Record<string, GuideRole>)[role(asked.f)], guide).text } : l0;
           // Typed over while Claude was at it: the typing stands.
           if (!asked || (s.edits.text[l.id] ?? asked.f.text) !== asked.v) continue;
           const prior = s.aiFit?.[l.id], was = prior && (!prior.design || prior.design === a.variant) ? prior : undefined;
@@ -572,7 +624,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
       if (storyOf(sheet, a.id)) {
         // (The email's other assets of the same send -- its header -- take the design too, as the rules' path has them.)
         void listUserMedia().catch(() => [] as UserMedia[]).then(library => setSheet(s => { if (!s) return s;
-          const next = applyComposition(s, library, { design: designId, asset: a.id });
+          const next = applyGuide(applyComposition(s, library, { design: designId, asset: a.id }), s);
           return { ...next, assets: next.assets.map(x => x.id !== a.id && /^email-/.test(x.format) && x.scope.send === a.scope.send ? { ...x, variant, parts: undefined } : x) }; }));
         return;
       }
@@ -597,14 +649,14 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           const filled = cdpFill({ ...s, content, reads }, content, reads, library, { asset: a.id, design: designId }).sheet;
           const moved = carryDesignPictures(s, { ...filled, assets: filled.assets.map(x => /^email-/.test(x.format) && x.scope.send === a.scope.send
             ? { ...x, variant, ...(x.id === a.id ? {} : { parts: undefined }) } : x) }, a.id);
-          return { ...moved, updatedAt: new Date().toISOString() };
+          return applyGuide({ ...moved, updatedAt: new Date().toISOString() }, s);
         });
       })();
       return;
     }
     // Any other asset of a composed campaign (compose.ts): its content fitted into the design picked -- no call.
     if (sheet.layout?.composition?.assets) {
-      void listUserMedia().catch(() => [] as UserMedia[]).then(library => setSheet(s => s && applyAssetContent(s, library, a.id, variant)));
+      void listUserMedia().catch(() => [] as UserMedia[]).then(library => setSheet(s => s && applyGuide(applyAssetContent(s, library, a.id, variant), s)));
       return;
     }
     setSheet(s => s && legacy(s, variant));
@@ -616,12 +668,12 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
       const designId = emailVariant(s.templateId, variant, sendIndex)?.id ?? variant;
       const built = facts?.deliverables.length ? cdpBriefEmail(designId, a.id, { blocks: facts.blocks, theme: facts.theme, copy: facts.copy })
         : s.templateId === 'cdp_campaigns' && a.format === 'secondary-email' ? { parts: undefined, texts: cdpSecondaryTexts(variant, a.id, a.copy) } : undefined;
-      return { ...s, updatedAt: new Date().toISOString(),
+      return applyGuide({ ...s, updatedAt: new Date().toISOString(),
         ...(built ? { edits: { ...s.edits, text: { ...s.edits.text, ...built.texts } } } : {}),
         assets: s.assets.map(x => (/^email-/.test(a.format) ? x.scope.send === a.scope.send && /^email-/.test(x.format)
             // Paid social is one ad in three sizes: one design.
             : PAID_SIZES.has(a.format) ? PAID_SIZES.has(x.format) && paidRoot(x.id) === paidRoot(a.id) : x.id === a.id)
-          ? { ...x, variant, parts: x.id === a.id ? built?.parts : undefined } : x) };
+          ? { ...x, variant, parts: x.id === a.id ? built?.parts : undefined } : x) }, s);
   };
   const setParts = (parts: EmailPart[] | undefined, assign?: Record<string, string>) => {
     // A composed email (compose.ts): a section replaced in place by another style -- a new section where a block's was --
@@ -635,7 +687,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
       if (parts.length === cur.length) parts.forEach((p, i) => { const was = cur[i];
         if (was?.key && blocks.has(was.key) && !has.has(was.key) && !(p.key && had.has(p.key))) { styles[was.key] = `${p.design}:${p.section}`; restyled = true; } });
       if (restyled) {
-        void listUserMedia().catch(() => [] as UserMedia[]).then(library => setSheet(s => s && applyComposition(s, library, { styles, asset: a.id })));
+        void listUserMedia().catch(() => [] as UserMedia[]).then(library => setSheet(s => s && applyGuide(applyComposition(s, library, { styles, asset: a.id }), s)));
         return;
       }
       const first = sheet.assets.find(x => x.format === 'email-body')?.id === a.id, keyOf = (b: string) => first ? b : `${a.id}#${b}`;
@@ -691,8 +743,8 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
         <h3>Copy</h3>
         {/* The line clicked on the asset, found in the long list and shown here (More copy stays closed). */}
         {pickedLine && !listed(pickedLine) && <div className="st-picked"><span className="st-quiet">Selected on the asset</span>
-          <Field key={`picked-${pickedLine.id}`} f={pickedLine} fit={fits[pickedLine.id]} on name={nameFor(pickedLine)} design={a.variant} sheet={sheet} setSheet={setSheet} /></div>}
-        {fields.filter(listed).map(f => <Field key={f.id} f={f} fit={fits[f.id]} on={f.id === api.selected} name={nameFor(f)} design={a.variant} sheet={sheet} setSheet={setSheet} />)}
+          <Field key={`picked-${pickedLine.id}`} f={pickedLine} fit={fits[pickedLine.id]} proof={proofFor(pickedLine)} on name={nameFor(pickedLine)} design={a.variant} assetId={a.id} sheet={sheet} setSheet={setSheet} /></div>}
+        {fields.filter(listed).map(f => <Field key={f.id} f={f} fit={fits[f.id]} proof={proofFor(f)} on={f.id === api.selected} name={nameFor(f)} design={a.variant} assetId={a.id} sheet={sheet} setSheet={setSheet} />)}
         {!fields.some(listed) && <p className="st-quiet">Nothing from the brief on this one.</p>}
         {/* Copy the brief supplies that no asset carries, for this kind of asset or the whole campaign: listed, never
             dropped quietly. Live: a line typed in anywhere leaves the list. */}
@@ -707,7 +759,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           </div> : null;
         })()}
         {fields.some(f => !listed(f)) && <details className="st-more"><summary>More copy (template)</summary>
-          {fields.filter(f => !listed(f)).map(f => <Field key={f.id} f={f} fit={fits[f.id]} name={nameFor(f)} design={a.variant} sheet={sheet} setSheet={setSheet} />)}
+          {fields.filter(f => !listed(f)).map(f => <Field key={f.id} f={f} fit={fits[f.id]} name={nameFor(f)} design={a.variant} assetId={a.id} sheet={sheet} setSheet={setSheet} />)}
         </details>}
       </aside>
       <div className="st-split" onMouseDown={drag(0)} role="separator" aria-orientation="vertical" title="Drag to resize" />
@@ -837,9 +889,23 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
 type Fld = { id: string; text: string; role?: string; size?: number; title?: boolean; band?: number };
 const FIT_WORDS = { ok: 'Fits', contract: 'Shrinks to fit', wrap: 'Too long' } as const;
 
+/** The copy style guide's change to a line (copyGuidePass.ts), and the records it's kept under. An email's subject line
+ *  and preview are drawn as one field ("Sender Name: …\nSL: …\nPreview: …"): theirs together. */
+function styledFor(sheet: Sheet, assetId: string, f: Fld) {
+  const own = sheet.styled?.[f.id];
+  if (own) return { ...own, keys: [f.id] };
+  if (!/^(Sender Name: [^\n]*\n)?SL: /.test(f.text)) return undefined;
+  const keys = [`${assetId}#subject`, `${assetId}#preview`].filter(k => sheet.styled?.[k]);
+  if (!keys.length) return undefined;
+  let from = f.text;
+  for (const k of keys) { const x = sheet.styled![k]; from = from.replace(x.text, x.from); }
+  return { from, text: f.text, rules: [...new Set(keys.flatMap(k => sheet.styled![k].rules))], keys };
+}
+
 /** One line of copy: edits the same run as typing on the asset does, says
  *  whether it fits, and can go back to the template's own words. */
-function Field({ f, fit, name, design, sheet, setSheet, on }: { f: Fld; fit?: FieldFit; name: string; design: string; sheet: Sheet;
+type Proof = { notes: string[]; fix?: string; rules: string[] };
+function Field({ f, fit, proof, name, design, assetId, sheet, setSheet, on }: { f: Fld; fit?: FieldFit; proof?: Proof; name: string; design: string; assetId: string; sheet: Sheet;
   setSheet: (f: (s: Sheet | null) => Sheet | null) => void; on?: boolean }) {
   // Selected on the asset: highlighted, and brought into view in the panel.
   const at = useRef<HTMLLabelElement>(null);
@@ -849,23 +915,39 @@ function Field({ f, fit, name, design, sheet, setSheet, on }: { f: Fld; fit?: Fi
   // the brief's own words and Claude's fit of them where Claude fitted it for this design, and whatever was typed.
   const first = sheet.fillText?.[f.id] ?? f.text;
   const x = sheet.aiFit?.[f.id], ai = x && (!x.design || x.design === design) ? x : undefined;
-  const fitted = !!ai && value === ai.text, brief = !!ai && !ai.written && value === ai.from;
+  // (Claude's version held to the copy style guide is still Claude's version: one set of buttons, the brief's original
+  // and Claude's -- styled.)
+  const st = styledFor(sheet, assetId, f), aiGuided = !!ai && !!st && st.from === ai.text, claudeText = aiGuided ? st!.text : ai?.text;
+  const fitted = !!ai && (value === ai.text || value === claudeText), brief = !!ai && !ai.written && value === ai.from;
   const pick = (text: string, declined: boolean) => setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(),
     edits: { ...s.edits, text: { ...s.edits.text, [f.id]: text } }, ...(ai ? { aiFit: { ...s.aiFit, [f.id]: { ...ai, declined } } } : {}) }));
   const set = (text: string) => setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(), edits: { ...s.edits, text: { ...s.edits.text, [f.id]: text } } }));
   // Restore: the first pass's version -- Claude's where it fitted it, else what the fill wrote.
   const restore = ai && !ai.declined ? ai.text : first;
+  // The copy style guide's version and the brief's original, a click apart; the original put back stays (never styled
+  // again).
+  const guided = !!st && !aiGuided && value === st.text, original = !!st && !aiGuided && value === st.from;
+  const guide = (declined: boolean) => st && setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(),
+    edits: { ...s.edits, text: { ...s.edits.text, [f.id]: declined ? st.from : st.text } },
+    styled: { ...s.styled, ...Object.fromEntries(st.keys.map(k => [k, { ...s.styled![k], declined }])) } }));
   return <label ref={at} data-field={f.id} className={`st-field is-${value.trim() ? fit?.status ?? 'ok' : 'empty'}${on ? ' is-picked' : ''}`}>
     <span className="st-field-head">{name}
       {ai && !ai.written && !brief && <button type="button" className="st-link" title={ai.from} onClick={e => { e.preventDefault(); pick(ai.from, true); }}>Brief’s original</button>}
-      {ai && !fitted && <button type="button" className="st-link" title={ai.text} onClick={e => { e.preventDefault(); pick(ai.text, false); }}>Claude’s version</button>}
-      {!ai && value !== restore && <button type="button" className="st-link" onClick={e => { e.preventDefault(); set(restore); }}>Restore</button>}</span>
+      {ai && !fitted && <button type="button" className="st-link" title={claudeText} onClick={e => { e.preventDefault(); pick(claudeText!, false); }}>Claude’s version</button>}
+      {guided && !fitted && <button type="button" className="st-link" title={st!.from} onClick={e => { e.preventDefault(); guide(true); }}>Brief’s original</button>}
+      {original && <button type="button" className="st-link" title={st!.text} onClick={e => { e.preventDefault(); guide(false); }}>Guide’s version</button>}
+      {!ai && value !== restore && !original && <button type="button" className="st-link" onClick={e => { e.preventDefault(); set(restore); }}>Restore</button>}</span>
     {fitted && <span className="st-ai-fit">{ai!.written ? 'Written' : ai!.reworded ? 'Reworded' : 'Fitted'} by Claude</span>}
+    {(guided || (aiGuided && value === st!.text)) && <span className="st-guide" title={`Was: ${st!.from}`}>Styled to the copy guide · {st!.rules.join(', ')}</span>}
     <textarea rows={Math.min(5, Math.max(1, value.split('\n').length, Math.ceil(value.length / 32)))} value={value}
       placeholder="Empty: this line shows nothing" onChange={e => set(e.target.value)} />
     {value.trim() ? fit && <small>{FIT_WORDS[fit.status]}{fit.ideal ? ` · ${fit.chars} of ${fit.ideal} characters` : ''}
-      {fit.status !== 'ok' && fit.note ? ` · ${fit.note}` : ''}</small>
+      {(fit.status !== 'ok' || /^Product name/.test(fit.note)) && fit.note ? ` · ${fit.note}` : ''}</small>
       : <small>Empty</small>}
+    {proof && <span className="st-proof">{proof.notes.map(n => <small key={n}>{n}</small>)}
+      {proof.fix && <button type="button" className="st-link" title={proof.fix} onClick={e => { e.preventDefault();
+        setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(), edits: { ...s.edits, text: { ...s.edits.text, [f.id]: proof.fix! } },
+          styled: { ...s.styled, [f.id]: { from: value, text: proof.fix!, rules: proof.rules } } })); }}>Apply the guide</button>}</span>}
   </label>;
 }
 
@@ -1128,18 +1210,25 @@ function Start({ onOpen }: { onOpen: (s: Sheet) => void }) {
         lines.push(...filled.notes);
         // The composition laid out on it: every email in its styles, every other asset in its design, one photo plan.
         if (composed) sheet = applyCampaign({ ...sheet, layout: { campaign: composed.campaign, composition: composed.composition, overrides: {}, fileIds: composed.fileIds } }, library);
-        // The paid posts, when the brief gives them no copy of their own and the composition has none for them: Claude
-        // writes it from the brief, marked.
+        // The socials, each saying something different: a story frame the brief doesn't script, or the paid post with no
+        // copy of its own, that would show a line another social already shows -- Claude writes theirs from the brief
+        // (one call), marked. (The paid post the brief and the composition give nothing: written, as before.)
         const paidComposed = !!composed && sheet.assets.some(x => PAID_SIZES.has(x.format) && !!composed!.composition.assets?.[x.id]);
-        if (!paidComposed && sheet.assets.some(x => PAID_SIZES.has(x.format)) && !paidHasOwnCopy(content)) {
-          setStep('Writing the paid posts\u2019 copy…');
+        const needs = socialNeeds(sheet, content, paidComposed);
+        if (needs.want.length) {
+          setStep('Writing the socials\u2019 copy…');
           try {
-            const r = await fetch('/ai/paid-copy', { method: 'POST', headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ brief: text, headline: content.headline, subheadline: content.subheadline, brand: content.brand }) });
-            if (r.ok) { sheet = writtenPaidCopy(sheet, await r.json()); lines.push('The paid posts\u2019 copy was written by Claude (the brief gives none): marked in the Copy panel.'); }
-          } catch { lines.push('The paid posts keep the campaign\u2019s headline (Claude couldn\u2019t write theirs).'); }
+            const r = await fetch('/ai/social-copy', { method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ brief: text, want: needs.want, given: { brand: content.brand, headline: content.headline, used: needs.used } }) });
+            const got = r.ok ? (await r.json() as { copy?: Record<string, { headline: string; line: string }> }).copy : undefined;
+            if (got) { sheet = writtenSocialCopy(sheet, got);
+              lines.push(`The socials\u2019 copy: ${Object.keys(got).length} written by Claude so no two say the same (marked in the Copy panel).`); }
+            else lines.push('Some socials repeat another\u2019s copy (Claude couldn\u2019t write theirs).');
+          } catch { lines.push('Some socials repeat another\u2019s copy (Claude couldn\u2019t write theirs).'); }
         }
       }
+      // Every line the first pass wrote held to Backcountry's copy style guide, the brief's original a click away.
+      sheet = applyGuide(sheet);
       await saveSession(sheet);
       if (cdpRun) {
         const asked = readCdpBrief(text).deliverables;

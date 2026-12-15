@@ -33,6 +33,7 @@ once from its manifest.
 ## Log
 | Date | Mirror | Source | What it brought |
 |---|---|---|---|
+| 2026-12-11 | `2ff8c84` | `7d89a46` (`cdp-first-pass`) | Figma import: pictures Figma can't take (a brief's CMYK JPEG logo, WebP, 16-bit) go in the export as sRGB JPEG or PNG -- the import had stopped with "createImage: Image type is unsupported". |
 | 2026-12-10 | `ea2398f` | `01f98d2` (`cdp-first-pass`) | Socials and stories: Delete button takes the CTA off with its words (a paid size's from all three sizes); a dashed box in the editor restores it; gone from the PNG and Figma exports. |
 | 2026-12-10 | `de844a5` | `6e26173` (`cdp-first-pass`) | CPLP Card Hero: the block beside the picture takes a colour (Build or Fine-tune, Backcountry fills; light words and button on a dark fill), and the brand line is the brand's logo (its name only when there's no logo). |
 | 2026-12-10 | `482302c` | `365b14b` (`cdp-first-pass`) | Fit all stays within its asset type: a story frame's logo size goes to the other story frames, a paid post's to the other paid social sizes. |

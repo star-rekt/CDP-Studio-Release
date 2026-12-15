@@ -14,7 +14,7 @@
  *  `nudges` are per-layer corrections the lab's fix loop found to match
  *  Figma's render (dx/dy px; for text ls: letter spacing px, fs: size
  *  factor, lh: line height px). NudgeOverride lets the lab try one live. */
-import { Children, createContext, Fragment, isValidElement, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Children, createContext, Fragment, isValidElement, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Editable } from '../../edit/Editable';
 import { Media } from '../../edit/Media';
 import { useEdits, textOf, moveOf, sizeOf as scaleOf, rotOf } from '../../edit/store';
@@ -283,6 +283,14 @@ export function FigmaText({ l, box, nudge, id, text, contract, layout }: { l: Fi
   const { edits } = useEdits();
   useFontsIn();
   const band = useBand();
+  // Body copy's lines as drawn (Backcountry's copy style guide, Promo Email: centred unless it runs past 6 lines, then
+  // left-aligned) -- measured, as the browser broke them; the alignment doesn't move a break.
+  const drawn = useRef<HTMLDivElement>(null), [pastSix, setPastSix] = useState(false);
+  useLayoutEffect(() => {
+    const e = drawn.current?.querySelector<HTMLElement>('.ed'); if (!e) return;
+    const lh = parseFloat(getComputedStyle(e).lineHeight), past = !!lh && Math.round(e.offsetHeight / lh) > 6;
+    if (past !== pastSix) setPastSix(past);
+  });
   if (band?.heading && band.title && layout.layers[band.title] === l) text = band.heading;
   const t = l.text!, board = t.chars.replace(/\u2028/g, '\n');
   text = text.replace(/\u2028/g, '\n');
@@ -318,9 +326,13 @@ export function FigmaText({ l, box, nudge, id, text, contract, layout }: { l: Fi
         : { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines, overflow: 'hidden' });
     }
     // A paragraph in the email's content (not its nav, footer or subject band) is its body copy, named so in the Copy panel.
-    const body = paragraph && !['nav', 'footer', 'notes'].includes((band as { kind?: string } | null)?.kind ?? '');
+    const kind = (band as { kind?: string } | null)?.kind;
+    const body = paragraph && !['nav', 'footer', 'notes'].includes(kind ?? '');
+    // Backcountry's copy style guide (Promo Email): body copy is centred unless it runs past 6 lines, then left-aligned.
+    // (An email's section only -- a band with a kind; the export takes the alignment as drawn.)
+    if (body && kind && t.align === 'CENTER' && pastSix) look.textAlign = 'left';
     // data-wraps: a text the board sets on more than one line, which grows down with longer words (check-grow holds flow to it).
-    return <div style={textBox(l, box)} {...nudgeOf(nudge)} data-role={body ? 'body' : contract.replace(/^lab\./, '')} data-wraps={paragraph ? '' : undefined}>
+    return <div ref={drawn} style={textBox(l, box)} {...nudgeOf(nudge)} data-role={body ? 'body' : contract.replace(/^lab\./, '')} data-wraps={paragraph ? '' : undefined}>
       {/* A paragraph is checked by its lines (the Copy panel's block measure: as many as the board's box has), not as one
           line -- measured as one, the board's own two-line sentence read "Too long, would shrink to 47%". */}
       {grained(l, layout, look, <Editable id={id} fit={paragraph ? undefined : fit.contract} style={{ ...look, pointerEvents: 'auto' }}>{text}</Editable>, live)}

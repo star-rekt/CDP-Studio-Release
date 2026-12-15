@@ -15,6 +15,7 @@ import { containersOf, designsOf, resolve, type ContainerKind } from './contract
 import { CODED } from '../render/templates/cdp-campaigns/codedTemplates';
 import { HP_SIZES, PAID_SIZES, paidRoot } from '../render/templates/cdp-campaigns/cplpIds';
 import { pictureSlots } from './cdpFill';
+import { keepsNames, nameCore } from '../model/copyGuide';
 
 /** A line of words: a reference to the brief's or a product page's own (c3, p0.name, p0.line, p0.f2, brand,
  *  house:Shop Now), or Claude's version of them (shortened, completed, tightened) with what it came from. */
@@ -153,10 +154,17 @@ export function fitTo(c: Campaign, block: Block, containers: ReturnType<typeof c
   const pics: Record<string, number> = {}, gif: Record<string, number[]> = {}, empty: string[] = [];
   const say = (w: Words) => typeof w === 'string' ? resolve(c, w).text ?? '' : w.text;
   const briefOf = (list: Words[]) => list.map(w => typeof w === 'string' ? w : w.from).find(r => r && !r.includes(' '));
+  // A product's name is never shortened (the user, 2026-12-11): a shorter version of a line that drops words of a name
+  // its source carries ("StretchDown™ Hooded Jacket" as "StretchDown™") is no version -- a style with less room steps
+  // the type down or wraps instead.
+  const cores = (c.products ?? []).map(p => nameCore(p.name ?? '', String(c.brand?.name ?? ''))).filter(Boolean);
+  const whole = (w: Words) => typeof w === 'string' || keepsNames(resolve(c, w.from).text ?? '', w.text, cores);
   const pick = (list: Words[] | undefined, room?: number, role?: string) => {
     if (role && override[role] !== undefined) return { shown: override[role] };
     if (!list?.length) return { shown: '' };
-    const all = list.map(say).filter(Boolean), fits = all.find(t => !room || t.length <= room * 1.1);
+    // (Every version shortened past a name: the line its versions came from.)
+    const kept = list.filter(whole), use: Words[] = kept.length ? kept : [...new Set(list.map(w => typeof w === 'string' ? w : w.from))];
+    const all = use.map(say).filter(Boolean), fits = all.find(t => !room || t.length <= room * 1.1);
     const shown = fits ?? all[all.length - 1] ?? '', brief = briefOf(list);
     return { shown, brief: brief ? resolve(c, brief).text : undefined, claude: list.some(w => typeof w !== 'string') ? shown : undefined };
   };
@@ -383,7 +391,10 @@ export function applyComposition(sheet: Sheet, library: UserMedia[], opts: { des
       if (x.kind === 'house' || PICS.has(x.kind)) continue;
       const key = `${email.id}~${b.id}/${x.slot}`, now = sheet.edits?.text?.[key], put = sheet.fillText?.[key];
       const role = x.kind === 'product-name' ? 'headline' : x.kind === 'product-line' ? 'line' : x.kind === 'callout' ? `callout-${callout++}` : x.kind;
-      if (now !== undefined && put !== undefined && now !== put) (overrides[keyOf(b.id)] ??= {})[role] = now;
+      // (Claude's fit of the line isn't typing: the line goes into the new style from the brief's words, fitted there --
+      // a fit kept as "typed" froze a product's name shortened through every later restyle.)
+      const fitted = sheet.aiFit?.[key], claude = !!fitted && !fitted.declined && fitted.text === now;
+      if (now !== undefined && put !== undefined && now !== put && !claude) (overrides[keyOf(b.id)] ??= {})[role] = now;
     }
   }
   // (And pictures done by hand, by block: they follow it into the style it's given.)

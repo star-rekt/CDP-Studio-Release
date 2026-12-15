@@ -51,8 +51,9 @@ export function Cdp({ asset, design }: { asset: SheetAsset; design?: string }) {
 
 const LAYOUTS = import.meta.glob<FigmaLayout>('./frames/*/layout.json', { eager: true, import: 'default' });
 
-/** The subject band every design has over its email (the user, 2026-12-06): only the email's subject line and preview,
- *  labelled SL: and Preview: on every design (6 and 7's own say PH:, 3-5's add a Sender Name line). Drawn from the
+/** The subject band every design has over its email (the user, 2026-12-06): the email's sender name, subject line and
+ *  preview, labelled Sender Name:, SL: and Preview: on every design (6 and 7's own say PH:; 3-5's have the Sender Name
+ *  line, and Backcountry's copy style guide wants it on every email: "Backcountry | [info]"). Drawn from the
  *  design's own band -- its grey, its type, its padding -- but laid out as Figma's auto layout would: the type stays its
  *  size and a long line wraps, the band growing to hold it (never shrunk to a sliver, never over the nav). Its words are
  *  the brief's (asset.copy, cdpFill), typed over in place like any line. Not one of the parts: always first, never
@@ -69,7 +70,7 @@ function SubjectBand({ asset, design, notes }: { asset: SheetAsset; design: stri
   while (ground && !ground.fill && !ground.paints?.length) ground = ground.parent ? layout.layers[ground.parent] : undefined;
   const bg = ground?.fill ?? (ground?.paints?.find(p => p.type === 'SOLID') as { color?: string } | undefined)?.color ?? '#CACACA';
   const top = text.y - (ground?.y ?? 0), side = text.x - (ground?.x ?? 0);
-  const words = `SL: ${asset.copy.subject || '[Subject line]'}\nPreview: ${asset.copy.preview || '[Preview text]'}`;
+  const words = `Sender Name: ${asset.copy.sender || 'Backcountry | [info]'}\nSL: ${asset.copy.subject || '[Subject line]'}\nPreview: ${asset.copy.preview || '[Preview text]'}`;
   return <div data-export-name="Subject line" style={{ background: bg, minHeight: notes.height, boxSizing: 'border-box',
     padding: `${top}px ${side}px`, position: 'relative' }}>
     <Editable id={`${asset.id}/${field.field}`} style={{ ...typeOf(text), whiteSpace: 'pre-wrap', overflowWrap: 'break-word', margin: 0 }}>{words}</Editable>

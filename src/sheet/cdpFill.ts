@@ -434,19 +434,7 @@ export function cdpFill(sheet: Sheet, given: Content, reads: Record<string, File
   // Words kept only when they're the brief's own.
   const briefText = plainWords(sheet.brief.text ?? '');
   const briefs = (v?: string) => v && briefText.includes(plainWords(v)) ? v : undefined;
-  // The story's frames, in order, each with the lines the brief scripts for it ("Frame 1: …"); where the brief reader
-  // found none (labelled another way), the frames Claude read: its story lines by their frame.
-  const read = readCdpBrief(sheet.brief.text).slides;
-  const fromCopy: { headline: string; body?: string; cta?: string }[] = [];
-  for (const l of (content.copy ?? []).filter(x => x.for === 'story')) {
-    const n = Number(/(?:frame|slide)\s*(\d+)/i.exec(l.part ?? '')?.[1] ?? 0) - 1;
-    if (n < 0 || n > 19) continue;
-    const f = fromCopy[n] ??= { headline: '' };
-    if (l.role === 'cta') f.cta ??= l.text;
-    else if (!f.headline && l.role !== 'body') f.headline = l.text;
-    else f.body = f.body ? `${f.body}\n${l.text}` : l.text;
-  }
-  const slides = read.length ? read : fromCopy.filter(Boolean);
+  const slides = briefSlides(sheet.brief.text, content);
   // The brief's email lines, for a subject or preview it doesn't label: its first of a role, or its email copy's first
   // sentence short enough to preview (90 characters).
   const emailCopy = (content.copy ?? []).filter(l => l.for === 'email' || l.for === 'any');
@@ -780,21 +768,26 @@ export function unplacedLines(content: Content, assets: Sheet['assets'], texts: 
   return out;
 }
 
-/** Whether the brief gives the paid posts copy of their own (else Claude writes it: writtenPaidCopy). */
+/** The story's frames, in order, each with the lines the brief scripts for it ("Frame 1: …"); where the brief reader
+ *  found none (labelled another way), the frames Claude read: its story lines by their frame. */
+export function briefSlides(briefText: string, content: Content): { headline: string; body?: string; cta?: string }[] {
+  const read = readCdpBrief(briefText).slides;
+  const fromCopy: { headline: string; body?: string; cta?: string }[] = [];
+  for (const l of (content.copy ?? []).filter(x => x.for === 'story')) {
+    const n = Number(/(?:frame|slide)\s*(\d+)/i.exec(l.part ?? '')?.[1] ?? 0) - 1;
+    if (n < 0 || n > 19) continue;
+    const f = fromCopy[n] ??= { headline: '' };
+    if (l.role === 'cta') f.cta ??= l.text;
+    else if (!f.headline && l.role !== 'body') f.headline = l.text;
+    else f.body = f.body ? `${f.body}\n${l.text}` : l.text;
+  }
+  return read.length ? read : fromCopy.filter(Boolean);
+}
+
+/** Whether the brief gives the paid posts copy of their own (else Claude writes it: socialCopy.ts). */
 export const paidHasOwnCopy = (content: Content) => (content.copy ?? [])
   .some(l => (l.for === 'paid-social' || l.for === 'social') && ['headline', 'subheadline', 'body'].includes(l.role));
 
-/** Claude's paid-post copy into the paid set's shared lines, marked "Written by Claude" in the Copy panel. */
-export function writtenPaidCopy(sheet: Sheet, written: { headline?: string; line?: string }): Sheet {
-  const roots = [...new Set(sheet.assets.filter(a => PAID_SIZES.has(a.format)).map(a => sharedRootOf(a.id) ?? a.id))];
-  if (!roots.length || !written.headline) return sheet;
-  const text = { ...sheet.edits.text }, aiFit = { ...(sheet.aiFit ?? {}) };
-  for (const r of roots) for (const [field, v] of [['headline', written.headline], ['line', written.line]] as const) {
-    if (!v) continue;
-    text[`${r}/${field}`] = v; aiFit[`${r}/${field}`] = { from: '', text: v, written: true };
-  }
-  return { ...sheet, edits: { ...sheet.edits, text }, aiFit };
-}
 
 /** A CDP email's own picture edits across a change of design (the Design menu), by what each picture is for, never by
  *  where it sat:

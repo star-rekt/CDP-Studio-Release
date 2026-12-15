@@ -73,7 +73,7 @@ import * as wrike from './wrike.ts';
 import { intake } from './intake.ts';
 import { checkProducts, fetchProducts, type Wanted } from './catalogue.ts';
 import { fitLines, type FitLine } from './fitCopy.ts';
-import { paidCopy } from './paidCopy.ts';
+import { socialCopy, type SocialAsk, type SocialGiven } from './socialCopy.ts';
 import { strToU8, zipSync } from 'fflate';
 import { understandCampaign, type CampaignIn, type Campaign } from './campaign.ts';
 import { composeCampaign } from './compose.ts';
@@ -641,12 +641,12 @@ const server = createServer(async (req, res) => {
       const { lines } = JSON.parse(await body(req)) as { lines?: FitLine[] };
       return send(200, await fitLines(Array.isArray(lines) ? lines : []));
     }
-    // The paid posts' copy, written by Claude when the brief gives them none (paidCopy.ts): once per brief.
-    if (url.pathname === '/ai/paid-copy' && req.method === 'POST') {
-      const { brief, headline, subheadline, brand } = JSON.parse(await body(req)) as { brief?: string; headline?: string; subheadline?: string; brand?: string };
-      if (!brief?.trim()) return send(400, { error: 'no brief' });
-      const r = await paidCopy(brief, { headline, subheadline, brand });
-      return r.headline ? send(200, r) : send(502, r);
+    // The socials' copy, written by Claude where they'd repeat one another (socialCopy.ts): once per brief and ask.
+    if (url.pathname === '/ai/social-copy' && req.method === 'POST') {
+      const { brief, want, given } = JSON.parse(await body(req)) as { brief?: string; want?: SocialAsk[]; given?: SocialGiven };
+      if (!brief?.trim() || !Array.isArray(want) || !want.length) return send(400, { error: 'no brief or nothing to write' });
+      const r = await socialCopy(brief, want.slice(0, 12), given ?? {});
+      return r.copy ? send(200, r) : send(502, r);
     }
 
     if (url.pathname === '/ai/content' && req.method === 'POST') {

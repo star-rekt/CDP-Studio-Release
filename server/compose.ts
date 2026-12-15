@@ -12,6 +12,7 @@ import { ask, firstJson } from './claude.ts';
 import { DATA } from './paths.ts';
 import type { Campaign } from './campaign.ts';
 import type { Composition } from '../src/sheet/compose.ts';
+import { GUIDE_LENGTHS, GUIDE_RULES } from '../src/model/copyGuide.ts';
 
 /** What composing needs of the document, and no more. */
 export function trimmed(c: Campaign) {
@@ -39,8 +40,12 @@ ${styles}
 RULES:
 ${rules.map(r => `- ${r}`).join('\n')}
 - Text roles: headline (a product block's: its product's name), line, paragraph, eyebrow, offer, legal (the offer's terms, verbatim), button, callouts.
-- Words: each role's versions LONGEST FIRST, so a style with less room shows a shorter one. A version is a reference (c3, p0.name, ...) or your own {"text": "...", "from": "c3"} -- only ever the brief's or the product page's words shortened, completed or tightened (a product name without the brand in front, an unfinished line finished from the brief's own story), never a new claim. Offers, prices, codes and legal lines only verbatim.
+- Words: each role's versions LONGEST FIRST, so a style with less room shows a shorter one. A version is a reference (c3, p0.name, ...) or your own {"text": "...", "from": "c3"} -- only ever the brief's or the product page's words shortened, completed or tightened (the brand's name dropped from in front of a product's, an unfinished line finished from the brief's own story), never a new claim. A product's name itself is never shortened -- every word and its ™ or ® stay ("StretchDown™ Hooded Jacket", never "StretchDown™" or "StretchDown™ Jacket"): give no shorter version of it; a style with less room steps the type down or wraps. Offers, prices, codes and legal lines only verbatim.
+- Your own versions follow the copy style guide below; the brief's own words (references) are held to it in code.
 - Pictures: file numbers, best first -- every kind a block could use in ANY style, not only the one you recommend (a product block: its shots, its GIF frames and its own lifestyle photos as background/photos), so it can be restyled without losing pictures. A product block's shots and GIF are its own product's (main first); a header's GIF one family's main shots; backgrounds and photos lifestyle photos the document doesn't say to avoid here.
+
+${GUIDE_RULES}
+${GUIDE_LENGTHS}
 ${assets ? `\nTHE OTHER ASSETS (each: its id, type and label; then its type's designs by their containers). For each, decide its content once -- its words by role (versions longest first, as for the email), its pictures by kind, its product if it shows one -- and the design you recommend; the designer may pick another design and the content is fitted into it. Follow the brief's requests for each asset (its copy, its image). The paid sizes (1x1, 4x5, 9x16) are one ad: give its content once, under the 1x1.\n${assets}\n` : ''}${fix ? `\nYOUR PREVIOUS COMPOSITION had these problems -- fix exactly these, keep the rest:\n${fix.problems.map(p => `- ${p}`).join('\n')}\n${JSON.stringify(fix.previous)}\n` : ''}
 ${assets.includes('EMAILS (') ? 'The campaign has more than one email (listed under EMAILS): give each its own story -- its own angle, as the brief asks for each -- the first under "blocks"/"styles", every other under "emails": {"<email asset id>": {"why": "...", "blocks": [...], "styles": {...}}}.\n' : ''}Everything you need is above: don't look anything up or write any file -- reply directly.
 Reply with ONLY this JSON:

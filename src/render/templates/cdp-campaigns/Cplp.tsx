@@ -16,7 +16,7 @@
 import { useContext, type CSSProperties } from 'react';
 import type { SheetAsset } from '../../../sheet/types';
 import { Picture } from '../../../edit/Picture';
-import { Editable, Ground } from '../../../edit/Editable';
+import { Editable, Ground, isDark } from '../../../edit/Editable';
 import { Media, mediaSrc } from '../../../edit/Media';
 import { useEdits, paintOf, picOf } from '../../../edit/store';
 import { FeedCtx } from '../../../edit/feed';
@@ -52,9 +52,6 @@ const line = (id: string, value: string, style: CSSProperties) => <Editable id={
 // (On a dark panel the button turns white with black words: a black button on a black panel can't be seen.)
 const button = (id: string, label: string, k: number, ink = INK) => <CdpButton id={`${id}/button`}><div style={{ background: ink, borderRadius: 3, padding: `${13 * k}px ${32 * k}px`, display: 'inline-block' }}>
   <Editable id={id} style={t(18 * k, sans, 650, { color: ink === INK ? WHITE : INK, whiteSpace: 'nowrap' })}>{label}</Editable></div></CdpButton>;
-/** A fill the user picked is dark enough for white words (perceived brightness, 0-255). */
-const isDark = (hex: string) => { const n = parseInt(hex.replace('#', ''), 16);
-  return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 140; };
 
 /** The callout's brand: its logo (the brief's, the library's, or one picked in the editor), left-aligned at the
  *  eyebrow's place; the brand's name as words only where there's no logo to show (never Backcountry's on a vendor's

@@ -27,6 +27,7 @@ import { isMediaSlot } from '../model/media';
 import { measureField } from '../edit/fieldFit';
 import type { FieldFit } from '../model/copyFit';
 import { listSessions, loadSession, saveSession, useAutosave, downloadFigmaFile, downloadPngs, type Card } from '../session/store';
+import { useContrastPass } from './contrastPass';
 import { AiCheck } from './AiCheck';
 import { AddPanel, FrameSize } from './AddPanel';
 import { useEditApi } from '../edit/useEditApi';
@@ -157,6 +158,8 @@ function Campaigns() {
   useEffect(() => { listUserMedia().then(setLibrary, noop); }, [sheet?.id]);
   // The base file is never saved over (the server refuses it too): changes to it make a new campaign (below).
   const save = useAutosave(sheet as Sheet, !!sheet && !sheet.base);
+  // The first pass's colour check, in the background after Create (contrastPass.ts).
+  useContrastPass(sheet, setSheet);
   // A desktop and its mobile (LP, PLP card) say and show the same: a change to one's headline, subhead, paragraph,
   // button or hero picture (typed, Claude's fit, a swap) goes to the other -- its words, its picture, not its crop.
   const twins = useMemo(() => sheet?.templateId === 'cdp_campaigns' ? cdpTwins(sheet) : {},
@@ -1229,6 +1232,8 @@ function Start({ onOpen }: { onOpen: (s: Sheet) => void }) {
       }
       // Every line the first pass wrote held to Backcountry's copy style guide, the brief's original a click away.
       sheet = applyGuide(sheet);
+      // Every asset's colours checked once it's open: lines that can't be read go black or white (contrastPass.ts).
+      if (cdpRun) sheet = { ...sheet, contrastPending: sheet.assets.map(x => x.id) };
       await saveSession(sheet);
       if (cdpRun) {
         const asked = readCdpBrief(text).deliverables;

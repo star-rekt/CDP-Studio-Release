@@ -33,6 +33,11 @@ export const pick = (api: { select: (id: string | null) => void;
   api.toggleGroup(id);
 };
 
+/** A colour dark enough for white words on it, or for its own words to lose a light-type shadow (perceived
+ *  brightness under 140 of 255). */
+export const isDark = (hex: string) => { const n = parseInt(hex.replace('#', ''), 16);
+  return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 140; };
+
 export const canvasZoom = (element: Element) => {
   const scaler = element.closest('.scaler');
   return scaler ? Number.parseFloat(getComputedStyle(scaler).zoom) || 1 : 1;
@@ -59,6 +64,8 @@ export function Editable({ id, children, style, as = 'div', fit }: {
   // A colour set by hand or by a fix wins over the template's own.
   const paint = paintOf(api.edits, id);
   if (paint.fg) st.color = paint.fg;
+  // (Dark words drop a shadow that was there for light ones: black type in a dark haze reads muddy.)
+  if (paint.fg && st.textShadow && isDark(paint.fg)) st.textShadow = 'none';
   if (paint.bg) st.background = paint.bg;
   if (sc !== 1) {
     if (typeof st.fontSize === 'number') st.fontSize = Math.round(st.fontSize * sc);

@@ -28,6 +28,7 @@
  *    GET    /api/brief/:id   the same manifest, for the Figma plugin to build
  *    GET    /api/export-file/:path  one image the manifest names
  *    GET    /api/figma/:id    the campaign as one .figma.json for the plugin
+ *    POST   /api/contrast    the first pass's colour check of one asset: which lines switch to black or white
  *    GET    /api/figma-token   whether a Figma token is saved (and its last 4 characters)
  *    PUT    /api/figma-token {token}  save it (checked with Figma); DELETE  remove it
  *    GET    /api/figma-gallery              the Figma gallery: its pictures, files, files still scraping
@@ -59,6 +60,7 @@ import { shoot, chrome, EXPORTS } from './shot.ts';
 import { PARSE, JUDGE, CLASSIFY, FIX, LOCATE } from './prompts.ts';
 import { rules, count, names, digest, geometry } from './rules.ts';
 import * as sessions from './sessions.ts';
+import { contrastOf } from './contrast.ts';
 import * as media from './media.ts';
 import * as photoAnalysis from './photoAnalysis.ts';
 import * as gallery from './figmaGallery.ts';
@@ -265,6 +267,19 @@ const server = createServer(async (req, res) => {
         'x-sac-media-complete': '1',
       });
       return res.end(Buffer.from(zipped));
+    }
+
+    // The first pass's colour check, one asset at a time (src/studio/contrastPass.ts asks; contrast.ts measures). The page
+    // is the studio's own, at the origin the caller names (Vite's in dev), drawn from the campaign as saved.
+    if (url.pathname === '/api/contrast' && req.method === 'POST') {
+      const { session, asset, origin: from, skip } = JSON.parse(await body(req)) as { session?: string; asset?: string; origin?: string; skip?: string[] };
+      if (!session || !sessions.legal(session)) return send(400, { error: 'not a session id' });
+      const sheet = await sessions.get(session);
+      const a = sheet?.assets.find((x: { id: string }) => x.id === asset);
+      if (!a) return send(404, { error: `no asset ${asset}` });
+      const shotOrigin = from && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(from) ? from : studioOrigin();
+      try { return send(200, { lines: await contrastOf(shotOrigin, session, a, Array.isArray(skip) ? skip : []) }); }
+      catch (e) { return send(500, { error: e instanceof Error ? e.message : String(e) }); }
     }
 
     // Every asset as a PNG, in one zip. Same origin rule as the Figma file.

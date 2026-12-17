@@ -117,6 +117,10 @@ export type Sheet = {
   /** A CDP email's picture edits for a design it was changed away from (`<asset>@<design>`): back when it's picked
    *  again (cdpFill.ts `carryDesignPictures`). */
   designStash?: Record<string, { pic: Record<string, import('../edit/store').Pic>; gif: Record<string, import('../gif/recipe').GifRecipe> }>;
+  /** The first pass's colour check (studio/contrastPass.ts): the assets still to measure, set by Create; gone when done. */
+  contrastPending?: string[];
+  /** Its votes for words shared by several assets: the colour every one measured so far agrees on, '' where they don't. */
+  contrastVotes?: Record<string, string>;
   /** The order the feed deals lifestyle photos in: those the fill didn't place first (so the email's hero isn't every social's). */
   photoOrder?: string[];
   /** The brief's copy by role, as read at Create (briefContent.ts): what a design change refills the new design from. */

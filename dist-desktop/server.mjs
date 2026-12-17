@@ -5,7 +5,7 @@ import { createWriteStream as createWriteStream4 } from "node:fs";
 import { pipeline as pipeline2 } from "node:stream/promises";
 import { tmpdir as tmpdir9 } from "node:os";
 import { randomUUID as randomUUID3 } from "node:crypto";
-import { join as join29, normalize as normalize2, relative as relative2, isAbsolute } from "node:path";
+import { join as join30, normalize as normalize2, relative as relative2, isAbsolute } from "node:path";
 import { execFile as execFile7 } from "node:child_process";
 
 // server/paths.ts
@@ -1078,11 +1078,85 @@ async function put(id, sheet) {
 }
 var remove = (id) => unlink(file(id)).then(() => true, () => false);
 
+// server/contrast.ts
+import { createRequire } from "node:module";
+import { join as join9 } from "node:path";
+var sharpOf = () => createRequire(join9(process.env.SAC_STUDIO_NATIVE ?? join9(ROOT, "node_modules"), "noop.js"))("sharp");
+var INK = "#121212";
+var PAPER = "#FFFFFF";
+var READ = (skip) => `(() => {
+  const sheet = document.querySelector('.sheet'); if (!sheet) return null; const s = sheet.getBoundingClientRect();
+  const skip = new Set(${JSON.stringify(skip)}), out = [];
+  for (const e of sheet.querySelectorAll('.ed[data-id]')) {
+    if (skip.has(e.dataset.id) || !e.innerText.trim()) continue;
+    const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+    const g = document.createRange(); g.selectNodeContents(e);
+    const rects = [...g.getClientRects()].filter(r => r.width > 1 && r.height > 1).map(r => [r.left - s.left, r.top - s.top, r.width, r.height]);
+    if (rects.length) out.push({ id: e.dataset.id, color: (cs.color.match(/[\\d.]+/g) || []).map(Number), size: parseFloat(cs.fontSize),
+      weight: +cs.fontWeight || 400, shadow: cs.textShadow !== 'none', rects });
+  }
+  return { w: s.width, h: s.height, lines: out };
+})()`;
+var HIDE = `(() => { const st = document.createElement('style'); st.textContent =
+  '.sheet .ed, .sheet .ed * { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; }';
+  document.head.appendChild(st); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); })()`;
+var lin = (v) => {
+  v /= 255;
+  return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+};
+var lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+var ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+var INK_L = lum([18, 18, 18]);
+var PAPER_L = 1;
+function behind(px, W, H, boxes) {
+  const ls = [];
+  for (const [x2, y, w, h] of boxes) {
+    const x0 = Math.max(0, Math.round(x2 + 1)), y0 = Math.max(0, Math.round(y + 1)), x1 = Math.min(W, Math.round(x2 + w - 1)), y1 = Math.min(H, Math.round(y + h - 1));
+    const step = Math.max(1, Math.round(Math.sqrt((x1 - x0) * (y1 - y0) / 4e3)));
+    for (let j = y0; j < y1; j += step) for (let i2 = x0; i2 < x1; i2 += step) {
+      const k = (j * W + i2) * 4;
+      ls.push(lum([px[k], px[k + 1], px[k + 2]]));
+    }
+  }
+  return ls;
+}
+var share = (l, ls, bar) => ls.filter((b) => ratio(l, b) >= bar).length / ls.length;
+async function contrastOf(origin, session, asset, skip) {
+  const page = await openPage(
+    `${origin}/?shot=${encodeURIComponent(asset.id)}&s=${encodeURIComponent(session)}`,
+    asset.size[0],
+    Math.min(asset.size[1] || 1e3, 1400)
+  );
+  try {
+    const st = await page.eval(SETTLED, { ms: 24e4, what: `${asset.id} never finished drawing` });
+    if (st?.failed) throw new Error(st.failed);
+    const got = await page.eval(READ(skip), { ms: 3e4 });
+    if (!got) throw new Error("nothing drawn");
+    await page.eval(HIDE);
+    const W = Math.round(got.w), H = Math.round(got.h);
+    const png = await page.screenshot({ clip: { x: 0, y: 0, width: W, height: H, scale: 1 }, ms: 6e4 });
+    const { data: px, info } = await sharpOf()(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const out = {};
+    for (const t of got.lines) {
+      const ls = behind(px, info.width, info.height, t.rects);
+      if (!ls.length) continue;
+      const bar = t.size >= 24 || t.size >= 18.66 && t.weight >= 700 ? 3 : 4.5;
+      const now = share(lum(t.color), ls, bar), onInk = share(INK_L, ls, bar), onPaper = share(PAPER_L, ls, bar);
+      const to = onPaper > onInk ? PAPER : INK, then = Math.max(onInk, onPaper);
+      const v = { switch: now < (t.shadow ? 0.5 : 0.9) && then >= 0.9, to };
+      out[t.id] = out[t.id] && !out[t.id].switch ? out[t.id] : v;
+    }
+    return out;
+  } finally {
+    await page.close();
+  }
+}
+
 // server/media.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { readFile as readFile5 } from "node:fs/promises";
-import { join as join9 } from "node:path";
-var FILE4 = join9(DATA, "media-library.json");
+import { join as join10 } from "node:path";
+var FILE4 = join10(DATA, "media-library.json");
 var KINDS2 = /* @__PURE__ */ new Set(["photo", "product", "brand", "wordmark", "social", "mark", "texture", "video"]);
 var cleanTags = (tags) => Array.isArray(tags) ? [...new Set(tags.map((x2) => String(x2).trim().toLowerCase()).filter(Boolean))].slice(0, 20) : [];
 async function list2() {
@@ -1174,8 +1248,8 @@ async function remove2(id) {
 
 // server/photoAnalysis.ts
 import { readFile as readFile6 } from "node:fs/promises";
-import { join as join10 } from "node:path";
-var FILE5 = join10(DATA, "photo-analysis.json");
+import { join as join11 } from "node:path";
+var FILE5 = join11(DATA, "photo-analysis.json");
 async function all() {
   try {
     const value = JSON.parse(await readFile6(FILE5, "utf8"));
@@ -1197,10 +1271,10 @@ async function put2(hash, analysis) {
 import { readFile as readFile7, writeFile as writeFile6, mkdir as mkdir6, rename as rename5, chmod } from "node:fs/promises";
 import { existsSync as existsSync4, readFileSync as readFileSync3 } from "node:fs";
 import { homedir } from "node:os";
-import { join as join11, dirname as dirname6 } from "node:path";
-var appData = () => process.platform === "darwin" ? join11(homedir(), "Library", "Application Support") : process.platform === "win32" ? process.env.APPDATA ?? join11(homedir(), "AppData", "Roaming") : process.env.XDG_CONFIG_HOME ?? join11(homedir(), ".config");
-var envFile = () => process.env.SAC_STUDIO_ENV ?? (process.env.SAC_STUDIO_DESKTOP === "1" ? join11(appData(), "CDP Studio", ".env") : join11(ROOT, ".env"));
-for (const file2 of [.../* @__PURE__ */ new Set([envFile(), join11(ROOT, ".env"), join11(ROOT, "..", ".env")])]) {
+import { join as join12, dirname as dirname6 } from "node:path";
+var appData = () => process.platform === "darwin" ? join12(homedir(), "Library", "Application Support") : process.platform === "win32" ? process.env.APPDATA ?? join12(homedir(), "AppData", "Roaming") : process.env.XDG_CONFIG_HOME ?? join12(homedir(), ".config");
+var envFile = () => process.env.SAC_STUDIO_ENV ?? (process.env.SAC_STUDIO_DESKTOP === "1" ? join12(appData(), "CDP Studio", ".env") : join12(ROOT, ".env"));
+for (const file2 of [.../* @__PURE__ */ new Set([envFile(), join12(ROOT, ".env"), join12(ROOT, "..", ".env")])]) {
   try {
     process.loadEnvFile(file2);
   } catch {
@@ -1210,8 +1284,8 @@ for (const file2 of [.../* @__PURE__ */ new Set([envFile(), join11(ROOT, ".env")
     if (bare) process.env.FIGMA_TOKEN = bare;
   }
 }
-var DIR2 = join11(DATA, "figma-gallery");
-var SOURCES = join11(DIR2, "sources.json");
+var DIR2 = join12(DATA, "figma-gallery");
+var SOURCES = join12(DIR2, "sources.json");
 var THUMB = 240;
 var THUMB_DAYS = 20;
 var START = [
@@ -1259,12 +1333,12 @@ async function api(path) {
 }
 var validId = (id) => /^[0-9A-Za-z]{10,40}-[0-9a-f]{20,64}$/.test(id);
 async function save4(path, data) {
-  await mkdir6(join11(path, ".."), { recursive: true });
+  await mkdir6(join12(path, ".."), { recursive: true });
   const pending = `${path}.${process.pid}.tmp`;
   await writeFile6(pending, data);
   await rename5(pending, path);
 }
-var filesOf = (key) => join11(DIR2, "files", `${key}.json`);
+var filesOf = (key) => join12(DIR2, "files", `${key}.json`);
 var keyOf = (link) => /figma\.com\/(?:design|file|proto|board)\/([0-9A-Za-z]{10,40})/.exec(link)?.[1] ?? (/^[0-9A-Za-z]{10,40}$/.test(link.trim()) ? link.trim() : null);
 async function sources() {
   return readFile7(SOURCES, "utf8").then(JSON.parse, () => START);
@@ -1379,15 +1453,15 @@ async function original(id) {
 import { readFile as readFile8, writeFile as writeFile7, mkdir as mkdir7, rename as rename6 } from "node:fs/promises";
 import { existsSync as existsSync5 } from "node:fs";
 import { execFile as execFile3 } from "node:child_process";
-import { join as join12, dirname as dirname7 } from "node:path";
+import { join as join13, dirname as dirname7 } from "node:path";
 var fileImages = /* @__PURE__ */ new Map();
 var fetching = /* @__PURE__ */ new Map();
 async function modelImage(slug2, ref) {
   if (!/^[\w-]+$/.test(slug2) || !/^[0-9a-f]{20,64}$/.test(ref)) return null;
-  const cap = JSON.parse(await readFile8(join12(ROOT, "src", "render", "figma-model", "data", `${slug2}.json`), "utf8"));
+  const cap = JSON.parse(await readFile8(join13(ROOT, "src", "render", "figma-model", "data", `${slug2}.json`), "utf8"));
   const at = cap.images[ref];
   if (!at) return null;
-  const file2 = join12(PUBLIC, at.replace(/^\//, ""));
+  const file2 = join13(PUBLIC, at.replace(/^\//, ""));
   if (existsSync5(file2)) return file2;
   if (!fetching.has(file2)) fetching.set(file2, (async () => {
     if (!fileImages.has(cap.fileKey)) fileImages.set(
@@ -1414,13 +1488,13 @@ async function modelImage(slug2, ref) {
 // server/figmaLogos.ts
 import { readFile as readFile9 } from "node:fs/promises";
 import { existsSync as existsSync6 } from "node:fs";
-import { join as join13 } from "node:path";
+import { join as join14 } from "node:path";
 var FILE_KEY = "ZKeDJNni12gxgWK0HRpDMF";
 var ROOT2 = "1:151";
-var DIR3 = join13(DATA, "figma-logos");
-var INDEX = join13(DIR3, "index.json");
+var DIR3 = join14(DATA, "figma-logos");
+var INDEX = join14(DIR3, "index.json");
 var THUMB2 = 240;
-var fileOf = (id, kind) => join13(DIR3, kind, `${id.replace(/[^0-9A-Za-z;-]/g, "-")}.${kind === "thumb" ? "png" : "svg"}`);
+var fileOf = (id, kind) => join14(DIR3, kind, `${id.replace(/[^0-9A-Za-z;-]/g, "-")}.${kind === "thumb" ? "png" : "svg"}`);
 var validId2 = (id) => /^[0-9A-Za-z:;-]{1,80}$/.test(id);
 var variantOf = (name) => name.split(",").map((p) => p.split("=").pop().trim()).filter(Boolean).join(" \xB7 ");
 var itemOf = (n, brand, variant) => {
@@ -1551,12 +1625,12 @@ async function image(id, kind) {
 import { createHash as createHash3 } from "node:crypto";
 import { createWriteStream, existsSync as existsSync7 } from "node:fs";
 import { mkdir as mkdir8, readFile as readFile10, rename as rename7, rm as rm3, stat } from "node:fs/promises";
-import { join as join14 } from "node:path";
+import { join as join15 } from "node:path";
 var REVISION = "de15b22ba131738a16dff04aab8bdf8dc32e3ac1";
 var URL_ = `https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/${REVISION}/onnx/model_fp16.onnx`;
 var SIZE = 114538221;
 var SHA256 = "d39b897ceb16ae654c1731f3dba0cf9b368d9cae74b5a57459b455cc8bfec402";
-var MODEL = join14(DATA, "models", "birefnet-lite-fp16.onnx");
+var MODEL = join15(DATA, "models", "birefnet-lite-fp16.onnx");
 var state = { ready: existsSync7(MODEL), downloading: false, received: 0, total: SIZE };
 var status = () => ({ ...state, ready: existsSync7(MODEL) });
 function download() {
@@ -1565,7 +1639,7 @@ function download() {
   void (async () => {
     const part = `${MODEL}.part`;
     try {
-      await mkdir8(join14(DATA, "models"), { recursive: true });
+      await mkdir8(join15(DATA, "models"), { recursive: true });
       const res = await fetch(URL_);
       if (!res.ok || !res.body) throw new Error(`download failed (${res.status})`);
       const hash = createHash3("sha256"), out = createWriteStream(part);
@@ -1586,7 +1660,7 @@ function download() {
   })();
   return status();
 }
-var CACHE2 = join14(DATA, "cutouts.json");
+var CACHE2 = join15(DATA, "cutouts.json");
 var load3 = async () => {
   try {
     return JSON.parse(await readFile10(CACHE2, "utf8"));
@@ -1610,12 +1684,12 @@ import { createHash as createHash4 } from "node:crypto";
 import { createWriteStream as createWriteStream2, existsSync as existsSync8 } from "node:fs";
 import { chmod as chmod2, mkdir as mkdir9, rm as rm4, stat as stat2 } from "node:fs/promises";
 import { execFile as execFile4 } from "node:child_process";
-import { join as join15 } from "node:path";
+import { join as join16 } from "node:path";
 var VERSION = "v24.21.0";
 var NAME2 = `node-${VERSION}-darwin-${process.arch === "arm64" ? "arm64" : "x64"}`;
 var BASE = `https://nodejs.org/dist/${VERSION}`;
-var DIR4 = join15(DATA, "runtime", NAME2);
-var NODE_BIN = join15(DIR4, "node");
+var DIR4 = join16(DATA, "runtime", NAME2);
+var NODE_BIN = join16(DIR4, "node");
 var state2 = { ready: existsSync8(NODE_BIN), downloading: false, received: 0, total: 0 };
 var needed = () => !!process.versions.electron && process.platform === "darwin";
 var status2 = () => ({ ...state2, ready: !needed() || existsSync8(NODE_BIN) });
@@ -1623,12 +1697,12 @@ function download2() {
   if (!needed() || existsSync8(NODE_BIN) || state2.downloading) return status2();
   state2 = { ready: false, downloading: true, received: 0, total: 0 };
   void (async () => {
-    const part = join15(DATA, "runtime", `${NAME2}.tar.gz.part`);
+    const part = join16(DATA, "runtime", `${NAME2}.tar.gz.part`);
     try {
       const sums = await fetch(`${BASE}/SHASUMS256.txt`).then((r) => r.ok ? r.text() : Promise.reject(new Error(`checksums ${r.status}`)));
       const want = sums.split("\n").map((l) => l.trim().split(/\s+/)).find(([, f]) => f === `${NAME2}.tar.gz`)?.[0];
       if (!want) throw new Error(`no published checksum for ${NAME2}`);
-      await mkdir9(join15(DATA, "runtime"), { recursive: true });
+      await mkdir9(join16(DATA, "runtime"), { recursive: true });
       const res = await fetch(`${BASE}/${NAME2}.tar.gz`);
       if (!res.ok || !res.body) throw new Error(`download failed (${res.status})`);
       state2.total = Number(res.headers.get("content-length")) || 0;
@@ -1660,8 +1734,8 @@ function download2() {
 }
 
 // server/cutout.ts
-import { createRequire } from "node:module";
-import { join as join16 } from "node:path";
+import { createRequire as createRequire2 } from "node:module";
+import { join as join17 } from "node:path";
 import { spawn as spawn3 } from "node:child_process";
 import { dirname as dirname8 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1670,8 +1744,8 @@ var MEAN = [0.485, 0.456, 0.406];
 var STD = [0.229, 0.224, 0.225];
 var MARGIN = 8;
 var LONG = 2400;
-var native = () => process.env.SAC_STUDIO_NATIVE ?? join16(ROOT, "node_modules");
-var nativeRequire = () => createRequire(join16(native(), "noop.js"));
+var native = () => process.env.SAC_STUDIO_NATIVE ?? join17(ROOT, "node_modules");
+var nativeRequire = () => createRequire2(join17(native(), "noop.js"));
 var runtime = null;
 var load4 = () => runtime ??= (async () => {
   const sharp = nativeRequire()("sharp");
@@ -1690,7 +1764,7 @@ var load4 = () => runtime ??= (async () => {
 var worker = null;
 async function workerInfer() {
   const unpacked = native().replace(/app\.asar(?=[\\/]|$)/, "app.asar.unpacked");
-  const script = join16(dirname8(fileURLToPath(import.meta.url)), "cutout-worker.mjs");
+  const script = join17(dirname8(fileURLToPath(import.meta.url)), "cutout-worker.mjs");
   const child = spawn3(NODE_BIN, [script, unpacked, MODEL], { stdio: ["pipe", "pipe", "inherit"] });
   worker = child;
   const pending = /* @__PURE__ */ new Map();
@@ -1785,7 +1859,7 @@ async function cutOut(bytes) {
 // server/export.ts
 import { mkdir as mkdir10, mkdtemp as mkdtemp3, writeFile as writeFile9, copyFile, rm as rm5, readdir as readdir2 } from "node:fs/promises";
 import { existsSync as existsSync9 } from "node:fs";
-import { join as join20, dirname as dirname10 } from "node:path";
+import { join as join21, dirname as dirname10 } from "node:path";
 import { tmpdir as tmpdir7 } from "node:os";
 import { execFile as execFile5 } from "node:child_process";
 import { readFile as readFile11 } from "node:fs/promises";
@@ -1865,7 +1939,7 @@ function moments(loops, length) {
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync as writeFileSync3, readFileSync as readFileSync4, rmSync as rmSync2 } from "node:fs";
 import { tmpdir as tmpdir5 } from "node:os";
-import { join as join17 } from "node:path";
+import { join as join18 } from "node:path";
 var sizeOf = (png) => ({ w: png.readUInt32BE(16), h: png.readUInt32BE(20) });
 function encodeGif(frames, { loop = true, dither = false, transparent = false, ffmpeg = "ffmpeg" } = {}) {
   if (!frames.length) throw new Error("encodeGif: no frames");
@@ -1874,9 +1948,9 @@ function encodeGif(frames, { loop = true, dither = false, transparent = false, f
     const s = sizeOf(f.png);
     if (s.w !== w || s.h !== h) throw new Error(`encodeGif: frame ${i2} is ${s.w}x${s.h}, expected ${w}x${h}`);
   });
-  const dir = mkdtempSync(join17(tmpdir5(), "gif-lab-"));
+  const dir = mkdtempSync(join18(tmpdir5(), "gif-lab-"));
   try {
-    frames.forEach((f, i2) => writeFileSync3(join17(dir, `f${String(i2).padStart(4, "0")}.png`), f.png));
+    frames.forEach((f, i2) => writeFileSync3(join18(dir, `f${String(i2).padStart(4, "0")}.png`), f.png));
     const gen = `palettegen=max_colors=256:stats_mode=full${transparent ? ":reserve_transparent=1" : ""}`;
     const use = `paletteuse=dither=${dither ? "bayer:bayer_scale=3" : "none"}:diff_mode=rectangle${transparent ? ":alpha_threshold=128" : ""}`;
     const r = spawnSync(ffmpeg, [
@@ -1886,18 +1960,18 @@ function encodeGif(frames, { loop = true, dither = false, transparent = false, f
       "-framerate",
       "10",
       "-i",
-      join17(dir, "f%04d.png"),
+      join18(dir, "f%04d.png"),
       "-filter_complex",
       `[0:v]split[a][b];[a]${gen}[p];[b][p]${use}`,
       "-fps_mode",
       "passthrough",
       "-loop",
       loop ? "0" : "-1",
-      join17(dir, "out.gif")
+      join18(dir, "out.gif")
     ], { encoding: "utf8" });
     if (r.error) throw new Error(`cannot run ffmpeg (${ffmpeg}): ${r.error.message}`);
     if (r.status !== 0) throw new Error(`ffmpeg failed: ${r.stderr.trim().split("\n").slice(-1)[0]}`);
-    const gif = readFileSync4(join17(dir, "out.gif"));
+    const gif = readFileSync4(join18(dir, "out.gif"));
     setDelays(gif, frames.map((f) => f.delayCs));
     return gif;
   } finally {
@@ -1957,9 +2031,9 @@ function encodeMp4(frames, { fps = 30, ffmpeg = "ffmpeg" } = {}) {
     const s = sizeOf(f.png);
     if (s.w !== w || s.h !== h) throw new Error(`encodeMp4: frame ${i2} is ${s.w}x${s.h}, expected ${w}x${h}`);
   });
-  const dir = mkdtempSync(join17(tmpdir5(), "mp4-"));
+  const dir = mkdtempSync(join18(tmpdir5(), "mp4-"));
   try {
-    frames.forEach((f, i2) => writeFileSync3(join17(dir, `f${String(i2).padStart(5, "0")}.png`), f.png));
+    frames.forEach((f, i2) => writeFileSync3(join18(dir, `f${String(i2).padStart(5, "0")}.png`), f.png));
     const vf = w % 2 || h % 2 ? `pad=${w + w % 2}:${h + h % 2}:0:0,fillborders=right=${w % 2}:bottom=${h % 2}:mode=smear` : "null";
     const r = spawnSync(ffmpeg, [
       "-v",
@@ -1968,7 +2042,7 @@ function encodeMp4(frames, { fps = 30, ffmpeg = "ffmpeg" } = {}) {
       "-framerate",
       String(fps),
       "-i",
-      join17(dir, "f%05d.png"),
+      join18(dir, "f%05d.png"),
       "-vf",
       vf,
       "-c:v",
@@ -1984,11 +2058,11 @@ function encodeMp4(frames, { fps = 30, ffmpeg = "ffmpeg" } = {}) {
       "-movflags",
       "+faststart",
       "-an",
-      join17(dir, "out.mp4")
+      join18(dir, "out.mp4")
     ], { encoding: "utf8" });
     if (r.error) throw new Error(`cannot run ffmpeg (${ffmpeg}): ${r.error.message}`);
     if (r.status !== 0) throw new Error(`ffmpeg failed: ${r.stderr.trim().split("\n").slice(-1)[0]}`);
-    return readFileSync4(join17(dir, "out.mp4"));
+    return readFileSync4(join18(dir, "out.mp4"));
   } finally {
     rmSync2(dir, { recursive: true, force: true });
   }
@@ -1997,13 +2071,13 @@ function encodeMp4(frames, { fps = 30, ffmpeg = "ffmpeg" } = {}) {
 // server/gif/route.ts
 import { mkdirSync as mkdirSync4, mkdtempSync as mkdtempSync2, rmSync as rmSync3, writeFileSync as writeFileSync4 } from "node:fs";
 import { tmpdir as tmpdir6 } from "node:os";
-import { dirname as dirname9, join as join19 } from "node:path";
+import { dirname as dirname9, join as join20 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // server/gif/index.ts
 import { createServer } from "node:http";
 import { createReadStream as createReadStream2, statSync as statSync2 } from "node:fs";
-import { extname, join as join18 } from "node:path";
+import { extname, join as join19 } from "node:path";
 
 // server/gif/transitions.mjs
 var TRANSITIONS = ["slide", "push", "fade", "cut", "zoom"];
@@ -2192,7 +2266,7 @@ function serve(assets, pictures) {
   const server2 = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
     const page = url.pathname.slice(1);
-    const file2 = url.pathname === "/f" ? pictures.get(url.searchParams.get("p") ?? "") : PAGE_FILES.includes(page) ? join18(assets, page) : void 0;
+    const file2 = url.pathname === "/f" ? pictures.get(url.searchParams.get("p") ?? "") : PAGE_FILES.includes(page) ? join19(assets, page) : void 0;
     let size = 0;
     try {
       size = file2 ? statSync2(file2).size : 0;
@@ -2286,13 +2360,13 @@ var oneAtATime = (job) => {
   return run4;
 };
 var gifFor = (session, assetId, moduleId, opts, deps = { shoot, page: openPage }) => oneAtATime(async () => {
-  const scratch = mkdtempSync2(join19(tmpdir6(), "sac-gif-"));
+  const scratch = mkdtempSync2(join20(tmpdir6(), "sac-gif-"));
   try {
     const pngs = [];
     let size;
     for (let n = 1; n <= opts.slides; n++) {
       const url = `${opts.origin}/?shot=${encodeURIComponent(assetId)}&s=${encodeURIComponent(session)}&module=${encodeURIComponent(moduleId)}&slide=${n}`;
-      const file2 = join19(scratch, `${n}.png`);
+      const file2 = join20(scratch, `${n}.png`);
       let got = await deps.shoot(url, opts.box.w, opts.box.h, file2, { small: false });
       if (!got.ok) got = await deps.shoot(url, opts.box.w, opts.box.h, file2, { small: false });
       if (!got.ok) throw new Error(`slide ${n} of ${opts.slides}: ${got.error}`);
@@ -2307,9 +2381,9 @@ var gifFor = (session, assetId, moduleId, opts, deps = { shoot, page: openPage }
       slidesRecipe(pngs, size, opts.motion),
       { page: deps.page, files: fileFor, assets: GIF_DIR, ffmpeg: FFMPEG }
     );
-    const dir = join19(EXPORTS, session);
+    const dir = join20(EXPORTS, session);
     mkdirSync4(dir, { recursive: true });
-    const out = join19(dir, `${safe(assetId)}-${safe(moduleId)}.gif`);
+    const out = join20(dir, `${safe(assetId)}-${safe(moduleId)}.gif`);
     writeFileSync4(out, gif);
     return out;
   } finally {
@@ -2384,7 +2458,7 @@ var sharedRootOf = (assetId) => {
 };
 
 // server/export.ts
-import { createRequire as createRequire2 } from "node:module";
+import { createRequire as createRequire3 } from "node:module";
 var slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 var nameFor = (a, n) => `${String(n + 1).padStart(2, "0")}-${slug(a.format)}-${slug(a.label)}`.slice(0, 70);
 function bundledImage(layer, want) {
@@ -2417,16 +2491,16 @@ async function warmUp(session, origin, asset, file2, take = shoot) {
   ).catch(() => void 0);
 }
 async function briefOnly(session, name, assets, origin) {
-  const scratch = await mkdtemp3(join20(tmpdir7(), "sac-figma-"));
+  const scratch = await mkdtemp3(join21(tmpdir7(), "sac-figma-"));
   try {
-    if (assets[0]) await warmUp(session, origin, assets[0], join20(scratch, "warmup.png"));
+    if (assets[0]) await warmUp(session, origin, assets[0], join21(scratch, "warmup.png"));
     const build = [];
     const queue3 = assets.map((asset, index) => ({ asset, index }));
     const workers = await Promise.allSettled(Array.from({ length: Math.min(4, queue3.length) }, async () => {
       for (let job = queue3.shift(); job; job = queue3.shift()) {
         const { asset, index } = job;
         const url = `${origin}/?shot=${encodeURIComponent(asset.id)}&s=${encodeURIComponent(session)}`;
-        const file2 = join20(scratch, `${index}.png`);
+        const file2 = join21(scratch, `${index}.png`);
         let shot = await shoot(
           url,
           asset.size[0],
@@ -2467,12 +2541,12 @@ async function briefOnly(session, name, assets, origin) {
 }
 async function exportCampaign(session, name, assets, origin, onProgress, revision = "") {
   const started = Date.now();
-  const dir = join20(EXPORTS, `${slug(name) || session}-figma`);
+  const dir = join21(EXPORTS, `${slug(name) || session}-figma`);
   await rm5(dir, { recursive: true, force: true });
-  await mkdir10(join20(dir, "editable"), { recursive: true });
-  await mkdir10(join20(dir, "reference"), { recursive: true });
-  await mkdir10(join20(dir, "media"), { recursive: true });
-  if (assets[0]) await warmUp(session, origin, assets[0], join20(tmpdir7(), `sac-warmup-${process.pid}.png`));
+  await mkdir10(join21(dir, "editable"), { recursive: true });
+  await mkdir10(join21(dir, "reference"), { recursive: true });
+  await mkdir10(join21(dir, "media"), { recursive: true });
+  if (assets[0]) await warmUp(session, origin, assets[0], join21(tmpdir7(), `sac-warmup-${process.pid}.png`));
   const failed2 = [];
   const index = [];
   const build = [];
@@ -2483,7 +2557,7 @@ async function exportCampaign(session, name, assets, origin, onProgress, revisio
   await Promise.all(Array.from({ length: Math.min(4, queue3.length) }, async () => {
     for (let job = queue3.shift(); job; job = queue3.shift()) {
       const { a, i: i2 } = job;
-      const file2 = join20(dir, "reference", `${nameFor(a, i2)}.png`);
+      const file2 = join21(dir, "reference", `${nameFor(a, i2)}.png`);
       const url = `${origin}/?shot=${encodeURIComponent(a.id)}&s=${encodeURIComponent(session)}`;
       const how = { small: false, svg: true, layers: true };
       let shot = await shoot(url, a.size[0], a.size[1], file2, how);
@@ -2491,7 +2565,7 @@ async function exportCampaign(session, name, assets, origin, onProgress, revisio
         shot = await shoot(url, a.size[0], a.size[1], file2, how);
       if (!shot.ok) failed2.push({ id: a.id, why: shot.error });
       else {
-        if (shot.svg) await writeFile9(join20(dir, "editable", `${nameFor(a, i2)}.svg`), shot.svg);
+        if (shot.svg) await writeFile9(join21(dir, "editable", `${nameFor(a, i2)}.svg`), shot.svg);
         const got = shot.layers;
         for (const f of got?.fonts ?? []) fonts.add(f);
         const used = (got?.layers ?? []).map((l) => bundledImage(l, want));
@@ -2518,10 +2592,10 @@ async function exportCampaign(session, name, assets, origin, onProgress, revisio
   }));
   const missing = [];
   for (const [to, web] of want) {
-    const from = web.startsWith("/api/gif/file/") ? fileFor(web) : join20(PUBLIC, web.replace(/^\//, ""));
+    const from = web.startsWith("/api/gif/file/") ? fileFor(web) : join21(PUBLIC, web.replace(/^\//, ""));
     if (existsSync9(from)) {
-      await mkdir10(dirname10(join20(dir, to)), { recursive: true });
-      await copyFile(from, join20(dir, to));
+      await mkdir10(dirname10(join21(dir, to)), { recursive: true });
+      await copyFile(from, join21(dir, to));
     } else missing.push(web);
   }
   if (missing.length) failed2.push({ id: "media", why: `not found: ${missing.join(", ")}` });
@@ -2547,8 +2621,8 @@ async function exportCampaign(session, name, assets, origin, onProgress, revisio
     ],
     build
   };
-  await writeFile9(join20(dir, "figma-brief.json"), JSON.stringify(brief, null, 1));
-  await writeFile9(join20(dir, "manifest.json"), JSON.stringify({
+  await writeFile9(join21(dir, "figma-brief.json"), JSON.stringify(brief, null, 1));
+  await writeFile9(join21(dir, "manifest.json"), JSON.stringify({
     v: 1,
     session,
     campaign: name,
@@ -2557,7 +2631,7 @@ async function exportCampaign(session, name, assets, origin, onProgress, revisio
     assets: index.sort((a, b) => String(a.file).localeCompare(String(b.file)))
   }, null, 1));
   await writeFile9(
-    join20(dir, "HOW TO USE.txt"),
+    join21(dir, "HOW TO USE.txt"),
     `${name}
 ${index.length} assets, exported ${(/* @__PURE__ */ new Date()).toLocaleString()}
 
@@ -2598,18 +2672,18 @@ ONE WAY ONLY
 `
   );
   const doc = await figmaDocument(session, name, revision, assets, origin, brief);
-  await writeFile9(join20(dir, `${slug(name) || session}.figma.json`), JSON.stringify(doc));
+  await writeFile9(join21(dir, `${slug(name) || session}.figma.json`), JSON.stringify(doc));
   const zip = await zipUp(dir).catch(() => void 0);
   return { dir, zip, files: index.length, failed: failed2, brief, ms: Date.now() - started };
 }
 var clip = (g) => g.as === "video" || g.images.some((i2) => i2.kind === "video") || g.behind?.kind === "gif" && clip(g.behind.gif);
 var moves = (g) => g.images.length > 1 || clip(g) || g.behind?.kind === "gif" && moves(g.behind.gif);
 async function pngZip(session, name, assets, origin, deps = { shoot, gif: (asset, slot, as) => gifOfSlot(session, asset.id, slot, { origin, size: asset.size, as }) }) {
-  const scratch = await mkdtemp3(join20(tmpdir7(), "sac-png-"));
-  const dir = join20(scratch, slug(name) || session);
+  const scratch = await mkdtemp3(join21(tmpdir7(), "sac-png-"));
+  const dir = join21(scratch, slug(name) || session);
   try {
     await mkdir10(dir);
-    if (assets[0]) await warmUp(session, origin, assets[0], join20(scratch, "warmup.png"), deps.shoot);
+    if (assets[0]) await warmUp(session, origin, assets[0], join21(scratch, "warmup.png"), deps.shoot);
     const gifs = (await get(session))?.edits?.gif ?? {};
     const slides = [];
     const queue3 = assets.map((asset, index) => ({ asset, index }));
@@ -2618,7 +2692,7 @@ async function pngZip(session, name, assets, origin, deps = { shoot, gif: (asset
       for (let job = queue3.shift(); job; job = queue3.shift()) {
         const { asset, index } = job;
         const url = `${origin}/?shot=${encodeURIComponent(asset.id)}&s=${encodeURIComponent(session)}`;
-        const file2 = join20(dir, `${nameFor(asset, index)}.png`);
+        const file2 = join21(dir, `${nameFor(asset, index)}.png`);
         let shot = await deps.shoot(url, asset.size[0], asset.size[1], file2, { small: false });
         if (!shot.ok) shot = await deps.shoot(url, asset.size[0], asset.size[1], file2, { small: false });
         if (!shot.ok) {
@@ -2638,11 +2712,11 @@ async function pngZip(session, name, assets, origin, deps = { shoot, gif: (asset
     for (const s of slides) {
       try {
         const out = await deps.gif(s.asset, s.slot);
-        if (out.mp4) await writeFile9(join20(dir, `${s.stem}.mp4`), out.mp4);
-        if (out.gif) await writeFile9(join20(dir, `${s.stem}.gif`), out.gif);
+        if (out.mp4) await writeFile9(join21(dir, `${s.stem}.mp4`), out.mp4);
+        if (out.gif) await writeFile9(join21(dir, `${s.stem}.gif`), out.gif);
         if (s.also && out.gif) {
           const v = await deps.gif(s.asset, s.slot, "mp4");
-          if (v.mp4) await writeFile9(join20(dir, `${s.stem}.mp4`), v.mp4);
+          if (v.mp4) await writeFile9(join21(dir, `${s.stem}.mp4`), v.mp4);
         }
       } catch (e) {
         failed2.push(`${s.slot}: ${e instanceof Error ? e.message : String(e)}`);
@@ -2665,17 +2739,17 @@ var zipUp = (dir) => new Promise((res, rej) => {
 });
 var FIGMA_MAX = 4096;
 var sharpLib;
-var sharpOf = () => {
+var sharpOf2 = () => {
   if (sharpLib !== void 0) return sharpLib;
   try {
-    sharpLib = createRequire2(join20(process.env.SAC_STUDIO_NATIVE ?? join20(ROOT, "node_modules"), "noop.js"))("sharp");
+    sharpLib = createRequire3(join21(process.env.SAC_STUDIO_NATIVE ?? join21(ROOT, "node_modules"), "noop.js"))("sharp");
   } catch {
     sharpLib = null;
   }
   return sharpLib;
 };
 async function figmaSized(raw, src) {
-  const sharp = sharpOf();
+  const sharp = sharpOf2();
   if (!sharp) return raw;
   const meta = await sharp(raw).metadata().catch(() => null);
   if (!meta?.width || !meta.height) return raw;
@@ -2686,7 +2760,7 @@ async function figmaSized(raw, src) {
   return /\.jpe?g$/i.test(src) || meta.format === "jpeg" ? img.jpeg({ quality: 92 }).toBuffer() : img.png().toBuffer();
 }
 async function facesFor(used) {
-  const css = await readFile11(join20(PUBLIC, "fonts", "fonts.css"), "utf8").catch(() => "");
+  const css = await readFile11(join21(PUBLIC, "fonts", "fonts.css"), "utf8").catch(() => "");
   const table = /* @__PURE__ */ new Map();
   for (const m of css.matchAll(/font-family:\s*"([^"]+)";\s*font-weight:\s*(\d+);\s*font-style:\s*normal;[^}]*url\("\/fonts\/([^"]+)"\)/g)) {
     const words = m[3].replace(/\.[a-z0-9]+$/i, "").split("-").filter((w) => !/^[A-Z0-9]{8,}$/i.test(w) || /[a-z]{3}/.test(w) && !/\d/.test(w));
@@ -2715,11 +2789,11 @@ async function figmaDocument(session, name, revision, assets, origin, ready3, vi
     const publicRoot = PUBLIC;
     if (rel.startsWith("gif/")) return readFile11(fileFor(`/api/gif/file/${rel.slice("gif/".length)}`)).catch(() => null);
     if (rel.startsWith("media/"))
-      return readFile11(join20(publicRoot, rel.slice("media/".length))).catch(() => null);
+      return readFile11(join21(publicRoot, rel.slice("media/".length))).catch(() => null);
     const leaf = rel.split("/").pop();
     const dirs = rel.startsWith("photographs/") ? ["photos", "reference", "graphics"] : rel.startsWith("logos/") ? ["logos"] : [];
     for (const dir of dirs) {
-      const raw = await readFile11(join20(publicRoot, dir, leaf)).catch(() => null);
+      const raw = await readFile11(join21(publicRoot, dir, leaf)).catch(() => null);
       if (raw) return raw;
     }
     return null;
@@ -2784,8 +2858,8 @@ async function figmaDocument(session, name, revision, assets, origin, ready3, vi
 import { createWriteStream as createWriteStream3 } from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { join as join21 } from "node:path";
-for (const file2 of [join21(ROOT, ".env"), join21(ROOT, "..", ".env")]) {
+import { join as join22 } from "node:path";
+for (const file2 of [join22(ROOT, ".env"), join22(ROOT, "..", ".env")]) {
   try {
     process.loadEnvFile(file2);
   } catch {
@@ -2854,7 +2928,7 @@ import { execFile as execFile6 } from "node:child_process";
 import { promisify as promisify3 } from "node:util";
 import { copyFile as copyFile2, mkdtemp as mkdtemp4, open, readdir as readdir3, readFile as readFile12, rm as rm6, stat as stat3, writeFile as writeFile10 } from "node:fs/promises";
 import { tmpdir as tmpdir8 } from "node:os";
-import { basename, dirname as dirname11, extname as extname2, join as join22, relative } from "node:path";
+import { basename, dirname as dirname11, extname as extname2, join as join23, relative } from "node:path";
 var run3 = promisify3(execFile6);
 var BIG = { maxBuffer: 64 * 1024 * 1024 };
 var PICTURE = /\.(jpe?g|png)$/i;
@@ -2884,14 +2958,14 @@ async function sips(from, format, to, extra = []) {
 }
 async function picture(file2, work) {
   if (PICTURE.test(file2)) return { bytes: await readFile12(file2) };
-  return { bytes: await sips(file2, "png", join22(work, `${Math.random().toString(36).slice(2)}.png`)) };
+  return { bytes: await sips(file2, "png", join23(work, `${Math.random().toString(36).slice(2)}.png`)) };
 }
 async function epsPreview(file2, work) {
   const b = await readFile12(file2);
   if (b.length < 30 || b.readUInt32BE(0) !== 3318797254) return null;
   const at = b.readUInt32LE(20), length = b.readUInt32LE(24);
   if (!at || !length || at + length > b.length) return null;
-  const tiff = join22(work, `${Math.random().toString(36).slice(2)}.tif`);
+  const tiff = join23(work, `${Math.random().toString(36).slice(2)}.tif`);
   await writeFile10(tiff, b.subarray(at, at + length));
   return sips(tiff, "png", `${tiff}.png`);
 }
@@ -2920,14 +2994,14 @@ async function unzip(file2, into) {
 async function walk(dir) {
   const out = [];
   for (const e of await readdir3(dir, { withFileTypes: true })) {
-    const p = join22(dir, e.name);
+    const p = join23(dir, e.name);
     if (e.isDirectory()) out.push(...await walk(p));
     else if (e.isFile()) out.push(p);
   }
   return out;
 }
 async function intake(file2, name, brand, campaign) {
-  const work = await mkdtemp4(join22(tmpdir8(), "cdp-intake-"));
+  const work = await mkdtemp4(join23(tmpdir8(), "cdp-intake-"));
   const result = { media: [], documents: [], skipped: [] };
   const source = name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
   try {
@@ -2937,7 +3011,7 @@ async function intake(file2, name, brand, campaign) {
     const zipped = head[0] === 80 && head[1] === 75 && !/\.(docx|xlsx|pptx|odt|ods|pages|key|numbers)$/i.test(name);
     let files;
     if (zipped) {
-      const into = join22(work, "unzipped");
+      const into = join23(work, "unzipped");
       await unzip(file2, into);
       for (const inner of (await walk(into)).filter((f) => /\.zip$/i.test(f) && !JUNK(relative(into, f))))
         await unzip(inner, inner.replace(/\.zip$/i, "")).catch(() => {
@@ -2945,7 +3019,7 @@ async function intake(file2, name, brand, campaign) {
       files = (await walk(into)).filter((f) => !JUNK(relative(into, f)) && !/\.zip$/i.test(f));
       await each(files, (f) => relative(into, f));
     } else {
-      const single = join22(work, basename(name));
+      const single = join23(work, basename(name));
       await copyFile2(file2, single);
       await each([single], () => basename(name));
     }
@@ -2954,7 +3028,7 @@ async function intake(file2, name, brand, campaign) {
     await rm6(work, { recursive: true, force: true });
   }
   async function each(files, rel) {
-    const stems = new Set(files.filter((f) => !/\.eps$/i.test(f)).map((f) => join22(dirname11(f), basename(f, extname2(f))).toLowerCase()));
+    const stems = new Set(files.filter((f) => !/\.eps$/i.test(f)).map((f) => join23(dirname11(f), basename(f, extname2(f))).toLowerCase()));
     for (const f of files) {
       const path = rel(f), leaf = basename(f);
       try {
@@ -2972,7 +3046,7 @@ async function intake(file2, name, brand, campaign) {
             ...note ? { note } : {}
           });
         } else if (/\.eps$/i.test(f)) {
-          if (stems.has(join22(dirname11(f), basename(f, extname2(f))).toLowerCase())) continue;
+          if (stems.has(join23(dirname11(f), basename(f, extname2(f))).toLowerCase())) continue;
           const preview = await epsPreview(f, work);
           if (preview) result.media.push({
             kind: kindOf2(path),
@@ -3084,7 +3158,7 @@ async function fetchProducts(wanted, brand, campaign) {
 // server/fitCopy.ts
 import { createHash as createHash5 } from "node:crypto";
 import { readFile as readFile13 } from "node:fs/promises";
-import { join as join23 } from "node:path";
+import { join as join24 } from "node:path";
 
 // src/model/copyGuide.ts
 var GUIDE_RULES = `Backcountry's copy style guide -- for every line you write, the brand's copy included:
@@ -3132,7 +3206,7 @@ ${lines.some((l) => l.names?.length) ? `The campaign's product names (keep each 
 ` : ""}${lines.map((l) => `- id ${JSON.stringify(l.id)} \xB7 ${l.role} \xB7 limit ${l.max} characters${l.brand ? ` \xB7 brand ${l.brand}` : ""}: ${JSON.stringify(l.text)}`).join("\n")}
 
 Reply with ONLY JSON: {"lines":[{"id":"","text":"","reworded":false}]} -- "reworded" true when you changed words rather than only removing them.`;
-var CACHE3 = join23(DATA, "fit-cache.json");
+var CACHE3 = join24(DATA, "fit-cache.json");
 var load5 = async () => {
   try {
     return JSON.parse(await readFile13(CACHE3, "utf8"));
@@ -3168,9 +3242,9 @@ async function fitLines(lines) {
 // server/socialCopy.ts
 import { createHash as createHash6 } from "node:crypto";
 import { readFile as readFile14 } from "node:fs/promises";
-import { join as join24 } from "node:path";
+import { join as join25 } from "node:path";
 var VERSION2 = 1;
-var CACHE4 = join24(DATA, "social-copy.json");
+var CACHE4 = join25(DATA, "social-copy.json");
 var PROMPT5 = (brief, want, given) => `Write the copy for social assets of the campaign in the marketing brief below, at Backcountry. Each one says something different: no two share a headline or a supporting line${given.used?.length ? `, and none repeats these lines another of the campaign's socials already shows: ${given.used.map((u) => JSON.stringify(u)).join(", ")}` : ""}.
 
 The assets:
@@ -3216,8 +3290,8 @@ async function socialCopy(brief, want, given) {
 }
 
 // node_modules/fflate/esm/index.mjs
-import { createRequire as createRequire3 } from "module";
-var require2 = createRequire3("/");
+import { createRequire as createRequire4 } from "module";
+var require2 = createRequire4("/");
 var Worker;
 try {
   Worker = require2("worker_threads").Worker;
@@ -3684,9 +3758,9 @@ var dflt = function(dat, lvl, plvl, pre, post, st) {
         }
         if (d) {
           syms[li++] = 268435456 | revfl[l] << 18 | revfd[d];
-          var lin = revfl[l] & 31, din = revfd[d] & 31;
-          eb += fleb[lin] + fdeb[din];
-          ++lf[257 + lin];
+          var lin2 = revfl[l] & 31, din = revfd[d] & 31;
+          eb += fleb[lin2] + fdeb[din];
+          ++lf[257 + lin2];
           ++df[din];
           wi = i2 + l;
           ++lc_1;
@@ -3931,15 +4005,15 @@ function zipSync(data, opts) {
 // server/campaign.ts
 import { createHash as createHash7 } from "node:crypto";
 import { mkdir as mkdir12, readFile as readFile15, writeFile as writeFile12, access } from "node:fs/promises";
-import { join as join25 } from "node:path";
-import { createRequire as createRequire4 } from "node:module";
-var sharpOf2 = () => createRequire4(join25(process.env.SAC_STUDIO_NATIVE ?? join25(ROOT, "node_modules"), "noop.js"))("sharp");
+import { join as join26 } from "node:path";
+import { createRequire as createRequire5 } from "node:module";
+var sharpOf3 = () => createRequire5(join26(process.env.SAC_STUDIO_NATIVE ?? join26(ROOT, "node_modules"), "noop.js"))("sharp");
 var PER_SHEET = 20;
 var TILE = 300;
 async function contactSheets(files, dir) {
-  const out = [], sharp = sharpOf2();
+  const out = [], sharp = sharpOf3();
   for (let s = 0; s * PER_SHEET < files.length; s++) {
-    const path = join25(dir, `sheet-${s + 1}.png`);
+    const path = join26(dir, `sheet-${s + 1}.png`);
     out.push(path);
     try {
       await access(path);
@@ -3989,16 +4063,16 @@ Reply with ONLY one JSON object. These keys are where things usually go; add any
  "other": {}
 }
 Every file gets an entry. Every product the brief features gets an entry, with all of its files.`;
-var DIR5 = join25(DATA, "campaigns");
+var DIR5 = join26(DATA, "campaigns");
 async function understandCampaign(x2) {
   const key = createHash7("sha256").update(PROMPT6(x2, [])).update(x2.files.map((f) => `${f.id}:${f.file}`).join("\n")).digest("hex").slice(0, 20);
-  const json = join25(DIR5, `${key}.json`), mdPath = join25(DIR5, `${key}.md`);
+  const json = join26(DIR5, `${key}.json`), mdPath = join26(DIR5, `${key}.md`);
   try {
     const c = JSON.parse(await readFile15(json, "utf8"));
     return { key, campaign: c, md: await readFile15(mdPath, "utf8"), calls: 0 };
   } catch {
   }
-  const sheetDir = join25(DIR5, `${key}-sheets`);
+  const sheetDir = join26(DIR5, `${key}-sheets`);
   await mkdir12(sheetDir, { recursive: true });
   const sheets = await contactSheets(x2.files, sheetDir);
   const r = await ask(PROMPT6(x2, sheets), `Read(/${sheetDir}/**),WebSearch,WebFetch`, 120, 40 * 6e4);
@@ -4044,7 +4118,7 @@ ${cell(v)}
 // server/compose.ts
 import { createHash as createHash8 } from "node:crypto";
 import { mkdir as mkdir13, readFile as readFile16, writeFile as writeFile13 } from "node:fs/promises";
-import { join as join26 } from "node:path";
+import { join as join27 } from "node:path";
 function trimmed(c) {
   return {
     brand: c.brand?.name,
@@ -4088,10 +4162,10 @@ ${JSON.stringify(fix.previous)}
 ${assets.includes("EMAILS (") ? 'The campaign has more than one email (listed under EMAILS): give each its own story -- its own angle, as the brief asks for each -- the first under "blocks"/"styles", every other under "emails": {"<email asset id>": {"why": "...", "blocks": [...], "styles": {...}}}.\n' : ""}Everything you need is above: don't look anything up or write any file -- reply directly.
 Reply with ONLY this JSON:
 {"why":"the email's story in one sentence","assets":{"<asset id>":{"design":"<design id>","why":"...","product":null,"text":{"headline":["c0"],"line":[...],"paragraph":[...],"eyebrow":[...],"legal":[...],"button":[...]},"pics":{"background":[5],"photos":[...],"shots":[...]}}},"blocks":[{"id":"b1","kind":"header | body-copy | product-row | product-spec | product-grid | banner | button","why":"what this part says","product":0,"products":[2,3],"text":{"headline":["c0"],"line":[...],"paragraph":[...],"eyebrow":[...],"offer":[...],"button":["house:Shop Now"],"callouts":["p0.f0","p0.f1"]},"pics":{"background":[7,2],"photos":[...],"shots":[8,14,15],"gif":[8,16]}}],"styles":{"b1":"design-4:2"},"notes":"anything the designer should know"}`;
-var DIR6 = join26(DATA, "campaigns");
+var DIR6 = join27(DATA, "campaigns");
 async function composeCampaign(c, styles, rules2, fix, assets = "") {
   const prompt = PROMPT7(c, styles, rules2, fix, assets);
-  const key = createHash8("sha256").update(prompt).digest("hex").slice(0, 20), path = join26(DIR6, `composition-${key}.json`);
+  const key = createHash8("sha256").update(prompt).digest("hex").slice(0, 20), path = join27(DIR6, `composition-${key}.json`);
   try {
     return { composition: JSON.parse(await readFile16(path, "utf8")), calls: 0, chars: prompt.length };
   } catch {
@@ -4108,7 +4182,7 @@ async function composeCampaign(c, styles, rules2, fix, assets = "") {
 // server/planCampaign.ts
 import { createHash as createHash9 } from "node:crypto";
 import { readFile as readFile17 } from "node:fs/promises";
-import { join as join27 } from "node:path";
+import { join as join28 } from "node:path";
 var PROMPT8 = (x2) => `Assign a marketing campaign's pictures to its slots. You are a classifier: answer with ids only.
 
 Files (L = lifestyle photo, P = product shot):
@@ -4127,7 +4201,7 @@ Rules:
 
 Reply with ONLY this JSON, numbers only:
 {"header":0,"rows":[[0]],"grid":false,"social":0,"story":[0],"lp":0,"plp":0,"billboard":0}`;
-var CACHE5 = join27(DATA, "plan-cache.json");
+var CACHE5 = join28(DATA, "plan-cache.json");
 var load6 = async () => {
   try {
     return JSON.parse(await readFile17(CACHE5, "utf8"));
@@ -4161,9 +4235,9 @@ async function planCampaign(x2) {
 
 // server/tokens.ts
 import { readFile as readFile18, writeFile as writeFile15, mkdir as mkdir15 } from "node:fs/promises";
-import { dirname as dirname12, join as join28 } from "node:path";
+import { dirname as dirname12, join as join29 } from "node:path";
 var KEYS = { wrike: "WRIKE_TOKEN", figma: "FIGMA_TOKEN" };
-var envFile2 = () => process.env.SAC_STUDIO_ENV ?? join28(ROOT, ".env");
+var envFile2 = () => process.env.SAC_STUDIO_ENV ?? join29(ROOT, ".env");
 async function check(kind, token3) {
   const r = await (kind === "wrike" ? fetch("https://www.wrike.com/api/v4/contacts?me=true", { headers: { Authorization: `Bearer ${token3}` } }) : fetch("https://api.figma.com/v1/me", { headers: { "X-Figma-Token": token3 } })).catch(() => null);
   return r ? r.ok : null;
@@ -4286,7 +4360,7 @@ var server = createServer2(async (req, res) => {
       return send(200, { text: await rules() });
     if (url.pathname.startsWith("/ai/shot/")) {
       const rel = normalize2(decodeURIComponent(url.pathname.slice("/ai/shot/".length)));
-      const file2 = join29(EXPORTS, rel.replace(/^(\.\.[/\\])+/, ""));
+      const file2 = join30(EXPORTS, rel.replace(/^(\.\.[/\\])+/, ""));
       if (!within(EXPORTS, file2)) return send(403, { error: "outside the exports directory" });
       const png = await readFile19(file2).catch(() => null);
       if (!png) return send(404, { error: "no such shot" });
@@ -4336,6 +4410,19 @@ var server = createServer2(async (req, res) => {
       });
       return res.end(Buffer.from(zipped));
     }
+    if (url.pathname === "/api/contrast" && req.method === "POST") {
+      const { session, asset, origin: from, skip } = JSON.parse(await body(req));
+      if (!session || !legal(session)) return send(400, { error: "not a session id" });
+      const sheet = await get(session);
+      const a = sheet?.assets.find((x2) => x2.id === asset);
+      if (!a) return send(404, { error: `no asset ${asset}` });
+      const shotOrigin = from && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(from) ? from : studioOrigin();
+      try {
+        return send(200, { lines: await contrastOf(shotOrigin, session, a, Array.isArray(skip) ? skip : []) });
+      } catch (e) {
+        return send(500, { error: e instanceof Error ? e.message : String(e) });
+      }
+    }
     if (url.pathname.startsWith("/api/png/") && req.method === "GET") {
       const id = decodeURIComponent(url.pathname.slice("/api/png/".length));
       if (!legal(id)) return send(400, { error: `not a session id: ${id}` });
@@ -4376,7 +4463,7 @@ var server = createServer2(async (req, res) => {
       if (!await ready()) return send(503, { error: "the background remover is not set up on this machine" });
       const data = /^data:image\/[\w+.-]+;base64,(.+)$/.exec(src);
       const stored2 = data ? null : storedName(src.split("?")[0]);
-      const file2 = data ? null : stored2 !== null ? storedFile(stored2) : join29(PUBLIC, decodeURIComponent(src.split("?")[0]).replace(/^\/+/, ""));
+      const file2 = data ? null : stored2 !== null ? storedFile(stored2) : join30(PUBLIC, decodeURIComponent(src.split("?")[0]).replace(/^\/+/, ""));
       if (!data && (!file2 || !file2.startsWith(PUBLIC) && stored2 === null)) return send(400, { error: "not a picture the studio has" });
       const bytes = data ? Buffer.from(data[1], "base64") : await readFile19(file2);
       try {
@@ -4445,7 +4532,7 @@ var server = createServer2(async (req, res) => {
         return send(400, { error: "only exported media" });
       const leaf = rel.split("/").pop();
       const source2 = rel.startsWith("media/") ? rel.slice("media/".length) : `${rel.startsWith("photographs/") ? "photos" : rel.split("/")[0]}/${leaf}`;
-      const file2 = join29(PUBLIC, source2);
+      const file2 = join30(PUBLIC, source2);
       const bytes = await readFile19(file2).catch(() => null);
       if (!bytes) return send(404, { error: `no such file: ${rel}` });
       res.writeHead(200, {
@@ -4462,9 +4549,9 @@ var server = createServer2(async (req, res) => {
       }
     }
     if ((url.pathname === "/api/intake/wrike" || url.pathname === "/api/intake/file") && req.method === "POST") {
-      const dir = await mkdtemp5(join29(tmpdir9(), "cdp-in-"));
+      const dir = await mkdtemp5(join30(tmpdir9(), "cdp-in-"));
       try {
-        const file2 = join29(dir, "received");
+        const file2 = join30(dir, "received");
         let name, brand, campaign;
         if (url.pathname === "/api/intake/wrike") {
           const ask2 = JSON.parse(await body(req));
@@ -4525,7 +4612,7 @@ var server = createServer2(async (req, res) => {
     if (fm && req.method === "PUT") {
       const j = JSON.parse(await body(req, 4e6));
       if (!j || typeof j !== "object" || !j.over || typeof j.over !== "object") return send(400, { error: "no overrides" });
-      await writeFile16(join29(PUBLIC, "figma-model", fm[1], "runs", `${fm[2]}.json`), JSON.stringify(j, null, 1) + "\n");
+      await writeFile16(join30(PUBLIC, "figma-model", fm[1], "runs", `${fm[2]}.json`), JSON.stringify(j, null, 1) + "\n");
       return send(200, { ok: true });
     }
     if (url.pathname === "/api/figma-token") {
@@ -4599,7 +4686,7 @@ var server = createServer2(async (req, res) => {
       const { image: image3 } = JSON.parse(await body(req, 2e6));
       const jpeg = image3?.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
       if (!jpeg) return send(400, { error: "send a small JPEG data URL" });
-      const file2 = join29(tmpdir9(), `sac-photo-${randomUUID3()}.jpg`);
+      const file2 = join30(tmpdir9(), `sac-photo-${randomUUID3()}.jpg`);
       await writeFile16(file2, Buffer.from(jpeg[1], "base64"));
       try {
         const run4 = await ask(LOCATE(file2), "Read", 3, 9e4, QUICK_MODEL);
@@ -4629,8 +4716,8 @@ ${String(x2.stack ?? "")}${x2.extra ? `
 components:${String(x2.extra)}` : ""}
 
 `;
-      await mkdir16(join29(DATA, "logs"), { recursive: true });
-      await appendFile(join29(DATA, "logs", "app-errors.log"), line);
+      await mkdir16(join30(DATA, "logs"), { recursive: true });
+      await appendFile(join30(DATA, "logs", "app-errors.log"), line);
       return send(200, { ok: true });
     }
     if (url.pathname === "/api/sessions" && req.method === "GET")
@@ -4719,7 +4806,7 @@ components:${String(x2.extra)}` : ""}
       if (!target) return send(400, { error: "no url to shoot" });
       if (!session || !legal(session)) return send(400, { error: "no campaign named" });
       const leaf = `${safeName(name ?? what ?? "asset")}.png`;
-      const file2 = join29(EXPORTS, session, leaf);
+      const file2 = join30(EXPORTS, session, leaf);
       const png = `/ai/shot/${session}/${leaf}`;
       let shot = await shoot(target, width ?? 1200, height ?? 900, file2);
       if (!shot.ok && /never finished|did not return/.test(shot.error)) {
@@ -4773,7 +4860,7 @@ components:${String(x2.extra)}` : ""}
       if (!session || !legal(session)) return send(400, { error: "no campaign named" });
       if (!issues?.length) return send(400, { error: "nothing to fix" });
       const leaf = `${safeName(name ?? "asset")}.png`;
-      const file2 = join29(EXPORTS, session, leaf);
+      const file2 = join30(EXPORTS, session, leaf);
       const shot = await shoot(target, width ?? 1200, height ?? 900, file2);
       if (!shot.ok) return send(502, { error: `screenshot failed: ${shot.error}`, ms: shot.ms });
       if (!shot.parts.length)
@@ -4813,7 +4900,7 @@ components:${String(x2.extra)}` : ""}
     }
     if (DESKTOP && req.method === "GET" && !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/ai/")) {
       const leaf = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname).slice(1);
-      const file2 = join29(UI, leaf);
+      const file2 = join30(UI, leaf);
       if (!within(UI, file2)) return send(403, { error: "outside the studio" });
       const bytes = await readFile19(file2).catch(() => null);
       if (!bytes) return send(404, { error: `no file ${url.pathname}` });

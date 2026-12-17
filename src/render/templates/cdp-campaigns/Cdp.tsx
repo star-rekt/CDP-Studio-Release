@@ -3,7 +3,8 @@
  *  the format's first. An email is drawn as its sections (sections.ts), under
  *  its design's subject band saying the campaign's subject line and preview. */
 import type { SheetAsset } from '../../../sheet/types';
-import { FigmaBand, FlipCtx } from '../../figma/FigmaLayers';
+import { useMemo, useRef, useState } from 'react';
+import { FigmaBand, FlipCtx, SiblingFit } from '../../figma/FigmaLayers';
 import { typeOf, type FigmaLayout } from '../../figma/layout';
 import { Editable } from '../../../edit/Editable';
 import type { DesignSection } from './designs';
@@ -81,18 +82,25 @@ function SubjectBand({ asset, design, notes }: { asset: SheetAsset; design: stri
  *  stacked. A section's own key gives its slots ids of their own. */
 function CdpEmail({ asset, design, width }: { asset: SheetAsset; design: string; width: number }) {
   const notes = cdpSections(design).find(s => s.kind === 'notes');
-  return <div className="sheet" data-figma-compiled="" style={{ width, position: 'relative', background: '#fff' }}>
+  const parts = asset.parts ?? cdpOwnParts(design);
+  // A style shown more than once (three product rows of one style): its lines at one size across them (SiblingFit).
+  const styleOf = (p: { design: string; section: number }) => `${p.design}:${p.section}`;
+  const shown = parts.filter(p => !p.off && cdpSectionOf(p)?.kind !== 'notes').map(styleOf);
+  const sizes = useRef(new Map<string, Map<string, number>>()), [v, setV] = useState(0);
+  const fit = useMemo(() => ({ sizes: sizes.current, v, changed: () => setV(x => x + 1) }), [v]);
+  return <SiblingFit.Provider value={fit}><div className="sheet" data-figma-compiled="" style={{ width, position: 'relative', background: '#fff' }}>
     {notes && !asset.subjectOff && <SubjectBand asset={asset} design={design} notes={notes} />}
-    {(asset.parts ?? cdpOwnParts(design)).map((p, n) => {
+    {parts.map((p, n) => {
       const s = cdpSectionOf(p);
       if (p.off || !s || s.kind === 'notes') return null;
       const d = cdpDesign(p.design);
       const Design = d && COMPONENTS[d.component];
+      const siblings = shown.filter(x => x === styleOf(p)).length > 1 ? styleOf(p) : undefined;
       // data-part: where the section starts, for the Sections list to scroll to.
-      return Design ? <FigmaBand.Provider key={p.key || `${p.design}.${p.section}`} value={{ ...s, name: sectionName(s), heading: p.heading }}>
+      return Design ? <FigmaBand.Provider key={p.key || `${p.design}.${p.section}`} value={{ ...s, name: sectionName(s), heading: p.heading, siblings }}>
         <div data-part={n} />
         <Design asset={p.key ? { ...asset, id: `${asset.id}~${p.key}` } : asset} />
       </FigmaBand.Provider> : null;
     })}
-  </div>;
+  </div></SiblingFit.Provider>;
 }

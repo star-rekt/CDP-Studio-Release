@@ -2226,7 +2226,7 @@
    }
   },
   "I1:5507;5256:7972": {
-   "name": "©Bcakcountrycom. All rights reserved.",
+   "name": "©Backcountry.com. All rights reserved.",
    "type": "TEXT",
    "parent": "1:5507",
    "visible": true,
@@ -2242,7 +2242,7 @@
     }
    ],
    "text": {
-    "chars": "©Bcakcountrycom. All rights reserved. ",
+    "chars": "©Backcountry.com. All rights reserved. ",
     "family": "Aktiv Grotesk",
     "weight": 400,
     "size": 20,

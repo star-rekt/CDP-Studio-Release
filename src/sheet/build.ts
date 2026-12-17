@@ -22,6 +22,7 @@ import type { AiParse, AiSend } from '../ai/types';
 import { readCdpBrief, type CdpBrief } from '../model/cdpBrief';
 import { DESIGNS as CDP_DESIGNS } from '../render/templates/cdp-campaigns/designs';
 import { cdpNotes, cdpBriefEmail, cdpEmailFor, cdpSecondaryTexts } from '../render/templates/cdp-campaigns/sections';
+import { cplpPageWords, cplpAbout } from '../render/templates/cdp-campaigns/cplpPage';
 
 const PURSUIT_WORDS: [string, RegExp][] = [
   ['hike', /\bhiking\b|\bhike\b|\btrail\b/i], ['camp', /\bcamping\b|\bcamp\b/i],
@@ -479,10 +480,26 @@ function cplpSized(s: Sheet): Sheet {
   return s.assets.some(stale) ? { ...s, assets: s.assets.map(a => stale(a) ? { ...a, size: spec(a.format)! } : a) } : s;
 }
 
+/** A CDP callout's page words (cplpPageWords) its fill never wrote -- a campaign filled before the page had them, or a
+ *  callout that missed the fill -- else the LP board's own show ("Cardiff" for the page title); and an About the old
+ *  fill left blank (the brief had no About, so desktop and mobile both showed an empty strip). Typed words stay. */
+function cplpWords(s: Sheet): Sheet {
+  const brand = s.content?.brand;
+  if (s.templateId !== 'cdp_campaigns' || !brand) return s;
+  const about = cplpAbout(s.content!), text = { ...(s.edits?.text ?? {}) }, fillText = { ...(s.fillText ?? {}) };
+  let changed = false;
+  for (const a of s.assets) if (/^cplp-callout(-mobile)?$/.test(a.format)) for (const w of cplpPageWords(a.format, brand, about)) {
+    const key = `${a.id}/${w.field}`, shown = text[key];
+    const unset = shown === undefined, blank = shown === '' && (fillText[key] ?? '') === '' && w.text !== brand;
+    if ((unset || blank) && w.text) { text[key] = w.text; fillText[key] = w.text; changed = true; }
+  }
+  return changed ? { ...s, edits: { ...s.edits, text }, fillText } : s;
+}
+
 export function migrateSheet(old: Sheet | (Omit<Sheet, 'v'> & { v: number })): Sheet {
   // v9: a parsed headline with no figure no longer replaces the offer.
   // v10: a send's urgency line, and whether the brief writes its body copy.
-  if (old.v >= 10) return cplpSized(old as Sheet);
+  if (old.v >= 10) return cplpWords(cplpSized(old as Sheet));
   const next = buildSheet(old.brief.text, old.templateId, old.name,
                           old.brief.html, old.brief.ai, old.plan);
   const variants = new Map(old.assets.map(a => [a.id, a.variant]));

@@ -55,6 +55,20 @@
     }) }));
   }
 
+  // src/gradient.ts
+  var rgbOf = (h) => ({ r: parseInt(h.slice(1, 3), 16) / 255, g: parseInt(h.slice(3, 5), 16) / 255, b: parseInt(h.slice(5, 7), 16) / 255 });
+  function linearPaint(g, w, h) {
+    const a = g.angle * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a);
+    const L = Math.abs(w * dx) + Math.abs(h * dy) || 1;
+    const gx = [w * dx / L, h * dy / L, 0.5 - (w / 2 * dx + h / 2 * dy) / L];
+    const gy = [-w * dy / L, h * dx / L, 0.5 - (-w / 2 * dy + h / 2 * dx) / L];
+    return {
+      type: "GRADIENT_LINEAR",
+      gradientTransform: [gx, gy],
+      gradientStops: g.stops.map((s) => ({ position: Math.min(1, Math.max(0, s.at)), color: __spreadProps(__spreadValues({}, rgbOf(s.color)), { a: s.alpha }) }))
+    };
+  }
+
   // src/main.ts
   figma.showUI(__html__, { width: 400, height: 560, themeColors: true });
   figma.ui.postMessage({ type: "file", name: figma.root.name });
@@ -119,7 +133,7 @@ If that's meant to be it, tell Claude these exact names.
     return found;
   }
   function makeNode(l, images, vectors, have) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     if (l.type === "clip") {
       const f = figma.createFrame();
       f.resize(Math.max(1, l.width), Math.max(1, l.height));
@@ -248,7 +262,10 @@ If that's meant to be it, tell Claude these exact names.
     }
     const r = figma.createRectangle();
     r.resize(l.width, l.height);
-    r.fills = [{ type: "SOLID", color: rgb(l.fill), opacity: (_c = l.opacity) != null ? _c : 1 }];
+    r.fills = [
+      ...l.fill ? [{ type: "SOLID", color: rgb(l.fill), opacity: (_c = l.opacity) != null ? _c : 1 }] : [],
+      ...((_d = l.gradients) != null ? _d : []).slice().reverse().map((g) => linearPaint(g, l.width, l.height))
+    ];
     if (l.radius) r.cornerRadius = Math.min(l.radius, Math.min(l.width, l.height) / 2);
     return r;
   }

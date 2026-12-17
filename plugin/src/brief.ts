@@ -46,7 +46,12 @@ export type Layer = ({ parent?: number;
       /** A slot playing a video clip: the clip (a file in the zip) drawn where the studio draws it, cut to the box. */
       x: number; y: number; width: number; height: number; radius?: number; rotation?: number; src: string; start: number;
       draw: { x: number; y: number; width: number; height: number } }
-  | { n: number; name: string; group?: string; type: 'rect'; fill: string;
+  | { n: number; name: string; group?: string; type: 'rect';
+      /** Its colour ('' when it has only gradients). */
+      fill: string;
+      /** CSS linear gradients over its colour, topmost first: a CSS angle, and stops placed 0..1 along CSS's
+       *  gradient line (the line through the centre at that angle, reaching the box's far corners). */
+      gradients?: { angle: number; stops: { color: string; alpha: number; at: number }[] }[];
       opacity?: number; radius?: number; rotation?: number;
       /** A mark from the graphics library, cut to its own path rather than
        *  its bounding box. */

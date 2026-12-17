@@ -3090,7 +3090,7 @@
    }
   },
   "I2:9826;2:9755": {
-   "name": "©Bcakcountrycom. All rights reserved.",
+   "name": "©Backcountry.com. All rights reserved.",
    "type": "TEXT",
    "parent": "2:9826",
    "visible": true,
@@ -3106,7 +3106,7 @@
     }
    ],
    "text": {
-    "chars": "©Bcakcountrycom. All rights reserved. ",
+    "chars": "©Backcountry.com. All rights reserved. ",
     "family": "Aktiv Grotesk",
     "weight": 400,
     "size": 20,

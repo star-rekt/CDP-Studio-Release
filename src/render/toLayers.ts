@@ -66,7 +66,11 @@ export type Layer = ({ parent?: number;
        *  where the studio draws it and cut to the box, from its in-point. */
       x: number; y: number; width: number; height: number; src: string; start: number;
       draw: { x: number; y: number; width: number; height: number } }
-  | { n: number; name: string; type: 'rect'; fill: string; opacity?: number;
+  | { n: number; name: string; type: 'rect';
+      /** Its colour ('' when it has only gradients); `opacity` the colour's alpha. */
+      fill: string; opacity?: number;
+      /** CSS linear gradients over its colour, topmost first (CSS's order). */
+      gradients?: Gradient[];
       radius?: number; rotation?: number;
       /** A mark from the graphics library, cut to its own path rather than
        *  its bounding box -- without it a brush stroke or an arrow arrives in
@@ -91,6 +95,37 @@ const hex = (c: string): { fill: string; opacity: number } | null => {
   const h = (n: string) => Number(n).toString(16).padStart(2, '0');
   return { fill: `#${h(m[1])}${h(m[2])}${h(m[3])}`.toUpperCase(), opacity: a };
 };
+
+/** A CSS linear-gradient on a box (a swatch chip's glass sheen and streak, a photo's shade), for Figma to draw as a
+ *  gradient fill: its CSS angle and its stops, each a colour, its alpha (0 kept: a stop fading out) and its place
+ *  0..1 along CSS's gradient line. Stops without a place are spread as CSS spreads them. */
+export type Gradient = { angle: number; stops: { color: string; alpha: number; at: number }[] };
+const SIDES: Record<string, number> = { top: 0, right: 90, bottom: 180, left: 270 };
+export const gradientsOf = (bg: string): Gradient[] => !bg || bg === 'none' ? [] : topLevel(bg).flatMap(one => {
+  const body = one.match(/^linear-gradient\((.*)\)$/s)?.[1];
+  if (!body) return [];
+  const parts = topLevel(body);
+  const deg = parts[0].match(/^(-?[\d.]+)deg$/), side = parts[0].match(/^to (top|right|bottom|left)$/);
+  const angle = deg ? Number(deg[1]) : side ? SIDES[side[1]] : 180;
+  if (deg || side) parts.shift();
+  const stops = parts.flatMap(p => {
+    const c = p.match(/rgba?\(([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\)/);
+    if (!c) return [];
+    const h = (n: string) => Math.round(Number(n)).toString(16).padStart(2, '0');
+    const at = p.slice((c.index ?? 0) + c[0].length).match(/(-?[\d.]+)%/);
+    return [{ color: `#${h(c[1])}${h(c[2])}${h(c[3])}`.toUpperCase(), alpha: c[4] === undefined ? 1 : Number(c[4]),
+      at: at ? Number(at[1]) / 100 : NaN }];
+  });
+  if (stops.length < 2) return [];
+  if (Number.isNaN(stops[0].at)) stops[0].at = 0;
+  if (Number.isNaN(stops[stops.length - 1].at)) stops[stops.length - 1].at = 1;
+  for (let i = 1; i < stops.length - 1; i++) if (Number.isNaN(stops[i].at)) {
+    let j = i; while (Number.isNaN(stops[j].at)) j++;
+    const a = stops[i - 1].at, b = stops[j].at;
+    for (let q = i; q < j; q++) stops[q].at = a + (b - a) * (q - i + 1) / (j - i + 1);
+  }
+  return [{ angle, stops }];
+});
 
 /** The name the font is installed under, not the one the web kit serves it by.
  *  Figma matches installed fonts and nothing is installed as 'quiet-sans'. */
@@ -512,7 +547,11 @@ export function toLayers(root: HTMLElement): { layers: Layer[]; fonts: string[] 
     // genuinely solid background behind a run of type is the button, not
     // noise under a headline.
     const bg = hex(cs.backgroundColor);
-    if (bg) {
+    // Its gradients, drawn over its colour (CSS paints background-image on top of background-color). Not a gradient
+    // that only colours type (background-clip: text): that is the type's paint, not a box.
+    const clipText = /text/.test(cs.backgroundClip) || /text/.test(cs.getPropertyValue('-webkit-background-clip'));
+    const gradients = clipText ? [] : gradientsOf(cs.backgroundImage);
+    if (bg || gradients.length) {
       // Checking only this element's OWN transform missed every mark drawn
       // inside a rotated wrapper (the ticket tag, the brush-strip badge, the
       // card textures) -- none of them declare a transform themselves, the
@@ -528,7 +567,8 @@ export function toLayers(root: HTMLElement): { layers: Layer[]; fonts: string[] 
       const markShape = el.getAttribute('data-clip-shape');
       const mark = markShape && (MARK_SHAPES as Record<string, { path: string; width: number; height: number }>)[markShape];
       layers.push({ n: ++n, parent, ...look, name: name(el, 'block'), type: 'rect',
-        fill: bg.fill, opacity: bg.opacity < 1 ? bg.opacity : undefined,
+        fill: bg?.fill ?? '', opacity: bg && bg.opacity < 1 ? bg.opacity : undefined,
+        gradients: gradients.length ? gradients : undefined,
         radius: parseFloat(cs.borderTopLeftRadius) * k || undefined,
         rotation: spin || undefined,
         clip: mark ? { path: mark.path, view: [mark.width, mark.height] } : undefined,

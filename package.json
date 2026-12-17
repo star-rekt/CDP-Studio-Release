@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "check:templates": "node --import tsx scripts/check-templates.ts",
     "check:boards": "node scripts/check-three-boards.mjs",
-    "check:export": "node --import tsx scripts/check-figma-export.ts",
+    "check:export": "node --import tsx scripts/check-figma-export.ts && node --import tsx scripts/check-gradient-export.mts",
     "check:graphics": "node --import tsx scripts/check-graphics.ts",
     "check:autoframe": "node --import tsx scripts/check-autoframe.ts",
     "check:copyfit": "node --import tsx scripts/check-copyfit.ts",

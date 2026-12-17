@@ -45,7 +45,7 @@ export const MDF_TEMPLATE_2_167_4668_FIGMA = {
   "more-new-arrivals": "167:4739", // text: More New Arrivals
   "cta-8": "I167:4746;12919:25644", // cta: CTA UP 
   "2607-south-3200-west-suite-a-salt-lake-city-ut-84119": "I167:4747;1:381", // text: 2607 South 3200 West, Suite A, Salt Lake
-  "bcakcountrycom-all-rights-reserved": "I167:4747;1:382", // text: ©Bcakcountrycom. All rights reserved.
+  "bcakcountrycom-all-rights-reserved": "I167:4747;1:382", // text: ©Backcountry.com. All rights reserved.
   "talk-to-a-gearhead": "I167:4747;1:383", // text: Talk to a Gearhead
   "unsubscribe": "I167:4747;1:384", // text: Unsubscribe
   "email-buttons/button": "167:4680", // button: Email Buttons

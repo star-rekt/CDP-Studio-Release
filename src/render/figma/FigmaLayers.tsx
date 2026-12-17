@@ -19,7 +19,8 @@ import { Editable } from '../../edit/Editable';
 import { Media } from '../../edit/Media';
 import { useEdits, textOf, moveOf, sizeOf as scaleOf, rotOf } from '../../edit/store';
 import { CopyBlock } from '../../edit/autoPlace';
-import { boardFit } from '../../model/textContracts';
+import { boardFit, measureAndFit } from '../../model/textContracts';
+import { stack } from '../../fonts';
 import { placeIn, typeOf, shadowFilter, type FigmaLayer, type FigmaLayout, type FigmaPaint } from './layout';
 
 /** Figma's auto layout drawn as flow (the user, 2026-12-07; the only way the boards are drawn since 2026-12-10, no
@@ -130,6 +131,45 @@ function hugRoom(layout: FigmaLayout, l: FigmaLayer): number {
   return l.w;
 }
 
+/** A button alone in its row (an email's closing "Shop All Mountain Hardwear"): it grows round its label, set at the
+ *  board's size, up to two-thirds of the frame's width; past that the label is fitted (the user, 2026-12-17: the label
+ *  was set at 21px in the board's 439px button). A short label keeps the board's button. Its widest, its sides (the
+ *  room round its label) and its label's layer; undefined when it isn't one. */
+type Sole = { max: number; sides: number; label: string; centred: boolean };
+const soles = new WeakMap<FigmaLayout, Map<string, Sole | null>>();
+export function soleButton(layout: FigmaLayout, bid: string | null | undefined): Sole | undefined {
+  if (!bid) return undefined;
+  const memo = soles.get(layout) ?? new Map<string, Sole | null>(); soles.set(layout, memo);
+  if (memo.has(bid)) return memo.get(bid) ?? undefined;
+  const kids = (p: string) => Object.entries(layout.layers).filter(([, x]) => x.parent === p && x.visible !== false && !x.item?.abs);
+  const b = layout.layers[bid], row = b?.parent ? layout.layers[b.parent] : undefined;
+  let sole: Sole | null = null;
+  if (b && row && b.flow && row.flow && !b.turn && !row.turn && /button/i.test(b.name ?? '')) {
+    const inside = kids(bid);
+    if (inside.length === 1 && inside[0][1].type === 'TEXT' && kids(b.parent!).length === 1) {
+      const [, r, , lft] = row.flow.pad;
+      const max = Math.min(Math.round(layout.size[0] * 2 / 3), row.w - r - lft);
+      if (max > b.w) sole = { max, sides: b.w - inside[0][1].w, label: inside[0][0],
+        centred: Math.abs((b.x - row.x - lft) - (row.x + row.w - r - b.x - b.w)) < 2 };
+    }
+  }
+  memo.set(bid, sole);
+  return sole ?? undefined;
+}
+/** A sole button's label reports its drawn width to its button's cell (the button itself is drawn in a mover taken
+ *  out of flow, so the cell can't size round it). */
+const SoleGrow = createContext<((w: number) => void) | null>(null);
+/** The cell of a sole button, or of its label: grown round the label (the board's width at least). */
+function soleCell(layout: FigmaLayout, id: string, l: FigmaLayer, holder: FigmaLayer | null | undefined, grown?: number): CSSProperties | undefined {
+  const asButton = soleButton(layout, id);
+  if (asButton) return { width: Math.min(asButton.max, Math.max(l.w, grown ?? l.w)),
+    // (Centred in a column that places it by its left edge: centred still as it grows.)
+    ...(asButton.centred && holder?.flow?.dir === 'V' ? { marginLeft: 'auto', marginRight: 'auto' } : null) };
+  const asLabel = soleButton(layout, l.parent);
+  if (asLabel?.label === id) return { width: 'max-content', minWidth: l.w, maxWidth: asLabel.max - asLabel.sides };
+  return undefined;
+}
+
 /** A frame's sheet height: what its stacked sections take (none set) where it stacks them; otherwise the board's. */
 export function useFrameHeight(layout: FigmaLayout, fixed: number): number | undefined {
   const band = useBand();
@@ -173,8 +213,17 @@ export const NudgeOverride = createContext<Record<string, Nudge> | null>(null);
  *  only its top-level blocks are drawn, from its top, at its height. */
 export type Band = { top: number; height: number; blocks: string[]; name?: string;
   /** The layer saying the section's title, and words to say there instead (a brief's header). */
-  title?: string; heading?: string };
+  title?: string; heading?: string;
+  /** Its style, where the email shows it more than once (three product rows of one style): its lines are set at one
+   *  size across them -- the smallest any of them is fitted to (the user, 2026-12-17: titles at 60, 52 and 70px in
+   *  one email read as three designs). */
+  siblings?: string };
 export const FigmaBand = createContext<Band | null>(null);
+
+/** The sizes the lines of an email's repeated sections are fitted to, by style and layer, by section: each reports its
+ *  own, each is set at the smallest. `v` changes when one does, so the others draw again. */
+export type SiblingSizes = { sizes: Map<string, Map<string, number>>; v: number; changed: () => void };
+export const SiblingFit = createContext<SiblingSizes | null>(null);
 
 /** A frame drawn mirrored left to right at one level (the user, 2026-11-12: "image left or right"): the
  *  direct children of this layer -- or of the frame itself, 'frame' -- swap sides across its width,
@@ -282,10 +331,25 @@ export function FigmaText({ l, box, nudge, id, text, contract, layout }: { l: Fi
   nudge: Nudge; id: string; text: string; contract: string; layout: FigmaLayout }) {
   const { edits } = useEdits();
   useFontsIn();
-  const band = useBand();
+  const band = useBand(), siblings = useContext(SiblingFit), grow = useContext(SoleGrow);
+  // (This line's place among its section's repeats, and the size it's fitted to on its own: reported after drawing.)
+  const group = band?.siblings && siblings ? `${band.siblings}|${l.x}:${l.y}:${l.w}` : undefined, own = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!group || !siblings || own.current === undefined) return;
+    const m = siblings.sizes.get(group) ?? new Map<string, number>();
+    siblings.sizes.set(group, m);
+    if (m.get(id) !== own.current) { m.set(id, own.current); siblings.changed(); }
+  });
+  // (Gone -- the section removed, restyled or the line retyped elsewhere: its size no longer counts. Only then: the store
+  // itself is the same one through every redraw.)
+  const store = useRef(siblings); store.current = siblings;
+  useEffect(() => () => { const x = store.current; if (group && x?.sizes.get(group)?.delete(id)) x.changed(); }, [group, id]);
   // Body copy's lines as drawn (Backcountry's copy style guide, Promo Email: centred unless it runs past 6 lines, then
   // left-aligned) -- measured, as the browser broke them; the alignment doesn't move a break.
   const drawn = useRef<HTMLDivElement>(null), [pastSix, setPastSix] = useState(false);
+  // (A sole button's label: its drawn width, its sides round it, is its button's -- reported to the button's cell.)
+  const soleOf = soleButton(layout, l.parent), isLabel = !!soleOf && layout.layers[soleOf.label] === l;
+  useLayoutEffect(() => { if (isLabel && grow && drawn.current) grow(Math.ceil(drawn.current.offsetWidth + soleOf!.sides)); });
   useLayoutEffect(() => {
     const e = drawn.current?.querySelector<HTMLElement>('.ed'); if (!e) return;
     const lh = parseFloat(getComputedStyle(e).lineHeight), past = !!lh && Math.round(e.offsetHeight / lh) > 6;
@@ -314,10 +378,25 @@ export function FigmaText({ l, box, nudge, id, text, contract, layout }: { l: Fi
       else if (t.resize === 'HEIGHT') box = { ...box, height: undefined as unknown as number };
       else if (t.resize !== 'TRUNCATE') box = { ...box, height: undefined as unknown as number, minHeight: l.h };
     }
+    // The label of a button alone in its row: the button grows round it (soleButton) -- its room the button's widest.
+    const sole = soleButton(layout, l.parent), label = !!sole && layout.layers[sole.label] === l && box.position === 'relative';
+    if (label) { room = sole!.max - sole!.sides;
+      box = { ...box, width: 'max-content' as unknown as number, minWidth: l.w, maxWidth: room, height: undefined as unknown as number }; }
     const paragraph = t.resize !== undefined && t.resize !== 'WIDTH_AND_HEIGHT' && l.h > t.lineHeight * 1.5;
-    const fitted = live.split('\n').map(line => boardFit(line, contract, l, room)).reduce((a, b) => b.fontSize < a.fontSize ? b : a);
-    const fit = paragraph ? { ...fitted, fontSize: t.size } : fitted;
+    const byBoard = live.split('\n').map(line => boardFit(line, contract, l, room)).reduce((a, b) => b.fontSize < a.fontSize ? b : a);
+    // (A growing label is measured in its own face, as set -- the board box's usual character width over-counts a
+    // condensed face and would shrink it with room to spare. A hair under its room for letter spacing.)
+    const said = (x: string) => t.case === 'UPPER' ? x.toUpperCase() : x;
+    const fitted = label && t.family && t.weight ? { ...byBoard, fontSize: Math.min(...live.split('\n').map(line => measureAndFit(said(line.trimEnd()),
+      { family: stack(t.family), weight: t.weight }, { widthBudget: room * 0.97, fontMax: t.size, fontMin: Math.round(t.size * 0.4) }))) } : byBoard;
+    const alone = paragraph ? { ...fitted, fontSize: t.size } : fitted;
+    // Repeated sections' lines: at the smallest size any of them is fitted to (a paragraph wraps at the board's size,
+    // the same in each already).
+    own.current = alone.fontSize;
+    const least = group && !paragraph ? Math.min(alone.fontSize, ...(siblings!.sizes.get(group)?.values() ?? [])) : alone.fontSize;
+    const fit = least < alone.fontSize ? { ...alone, fontSize: least } : alone;
     const look = textLook(l, fit.fontSize, nudge, box.width);
+    if (label) Object.assign(look, { width: undefined, whiteSpace: 'pre' });
     // Figma's truncate: a box set to truncate keeps its lines and ends the last with "…" (a product tile's name), never
     // spilling out of it.
     if (t.resize === 'TRUNCATE') {
@@ -407,6 +486,7 @@ function Layer({ id, layout, kids, slots, nudges, plain, bare, celled, root }: {
   /** One of the frame's stacked sections (stackOf): its cell's room before it and its inset from the frame's left. */
   root?: CSSProperties }) {
   const flip = useContext(FlipCtx);
+  const [grown, setGrown] = useState<number | undefined>(undefined);
   const l = layout.layers[id];
   if (!l.visible) return null;
   const parent = l.parent ? layout.layers[l.parent] : null;
@@ -431,7 +511,7 @@ function Layer({ id, layout, kids, slots, nudges, plain, bare, celled, root }: {
   const cell = (what: ReactNode, fills = false) => inFlow && !celled
     ? <div data-layer={id} className={fills ? 'fl-cell fl-fill' : 'fl-cell'} style={{ ...cellStyle(l, holder!, l.type === 'TEXT' || (!!l.flow && (!(slots[id] && !plain) || fills))),
         ...(holder && !root ? spacedCell(l, id, holder, (kids.get(holder === parent ? l.parent : null) ?? []).filter(k => layout.layers[k].visible && !layout.layers[k].item?.abs), flip === l.parent) : null),
-        ...root }}>{what}</div>
+        ...soleCell(layout, id, l, holder, grown), ...root }}>{soleButton(layout, id) ? <SoleGrow.Provider value={setGrown}>{what}</SoleGrow.Provider> : what}</div>
     : what;
   const nudge = nudges[id] ?? {};
   const move = nudge.dx || nudge.dy ? ` translate(${nudge.dx ?? 0}px, ${nudge.dy ?? 0}px)` : '';
@@ -466,6 +546,9 @@ function Layer({ id, layout, kids, slots, nudges, plain, bare, celled, root }: {
     Object.assign(style, flowBox(l, flip === id, shown.filter(k => !layout.layers[k].item?.abs).length));
     if (shown.length) {
       if (l.item?.w === 'HUG') style.width = 'max-content';
+      // A sole button: round its label (set off its left by its board margin), the board's width at least.
+      const sole = soleButton(layout, id);
+      if (sole) Object.assign(style, { width: 'max-content', minWidth: w, maxWidth: sole.max, paddingRight: sole.sides / 2 });
       // Its height: what it holds when it hugs; otherwise the board's, at least -- grown when longer words need more.
       if (l.item?.h === 'HUG' || (l.item?.h !== 'FILL' && l.flow?.exact && l.flow.dir === 'V')) style.height = undefined;
       else if (l.item?.h !== 'FILL' && l.flow?.grows) { style.minHeight = style.height; style.height = undefined; }

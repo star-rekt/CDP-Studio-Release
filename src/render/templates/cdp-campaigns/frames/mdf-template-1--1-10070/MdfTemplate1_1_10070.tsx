@@ -42,7 +42,7 @@ export const MDF_TEMPLATE_1_1_10070_FIGMA = {
   "email-buttons-v2/cta-up-4": "I1:10414;14169:7748", // text: CTA UP 
   "email-buttons-v2/cta-up-5": "I1:10253;14169:7752", // text: CTA UP 
   "2607-south-3200-west-suite-a-salt-lake-city-ut-84119": "I1:10254;5256:7971", // text: 2607 South 3200 West, Suite A, Salt Lake
-  "bcakcountrycom-all-rights-reserved": "I1:10254;5256:7972", // text: ©Bcakcountrycom. All rights reserved.
+  "bcakcountrycom-all-rights-reserved": "I1:10254;5256:7972", // text: ©Backcountry.com. All rights reserved.
   "talk-to-a-gearhead": "I1:10254;5256:7973", // text: Talk to a Gearhead
   "unsubscribe": "I1:10254;5256:7974", // text: Unsubscribe
   "swatches": "1:10126", // swatches: Color Swatches Vertical

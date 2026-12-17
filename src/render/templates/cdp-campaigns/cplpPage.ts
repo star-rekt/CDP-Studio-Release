@@ -38,3 +38,20 @@ export function cplpPage(format: string) {
   if (!pages.has(format)) pages.set(format, read(format));
   return pages.get(format);
 }
+
+/** The brand's About for the page's About strip: the brief's About, else the brand page's own intro paragraph, else
+ *  the email's intro, else the subheadline -- the strip always says something (the user, 2026-12-17: "typically both
+ *  needs copy"). */
+export function cplpAbout(c: { about?: string; intro?: string; subheadline?: string;
+  copy?: { for: string; part?: string; role: string; text: string }[] }): string {
+  const page = c.copy?.find(l => l.for === 'brand-page' && /\b(about|intro)/i.test(l.part ?? '') && l.role === 'body')?.text;
+  return c.about || page || c.intro || c.subheadline || '';
+}
+
+/** The page's own words round its Card Hero, by field -- the same on desktop and mobile: its page title the brand, its
+ *  About the brand's About, another campaign's terms a placeholder. Never the LP board's own (its "Cardiff"). The
+ *  store's own words (nav, listing, footer) stay. */
+export function cplpPageWords(format: string, brand: string, about: string): { field: string; text: string; board: string }[] {
+  return (cplpPage(format)?.texts ?? []).flatMap(t => t.legal ? [{ field: t.field, text: TERMS_PLACEHOLDER, board: t.chars }]
+    : t.kind === 'section' ? [{ field: t.field, text: t.chars.trim().length > 60 ? about : brand, board: t.chars }] : []);
+}

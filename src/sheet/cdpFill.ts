@@ -18,7 +18,7 @@ import { takesOf, textRolesOf, describeSection, houseWords, slotJobsOf, type Tex
 import { emailPictures } from './cdpPictures';
 import { readCdpBrief } from '../model/cdpBrief';
 import { PAID_SIZES, cplpIndex, cplpRoot, sharedRootOf } from '../render/templates/cdp-campaigns/cplpIds';
-import { cplpPage, boardTerms, TERMS_PLACEHOLDER } from '../render/templates/cdp-campaigns/cplpPage';
+import { boardTerms, TERMS_PLACEHOLDER, cplpPageWords, cplpAbout } from '../render/templates/cdp-campaigns/cplpPage';
 import { cdpBriefEmail, cdpEmailFor, cdpOwnParts, cdpSectionOf, cdpSections, cdpDesign, cdpVisibleBox, slotWants, isButtonField, isProductRow, isProductGrid } from '../render/templates/cdp-campaigns/sections';
 
 const BRANDS = /\b(poc|rossignol|patagonia|picture organic|cardiff|vallon|l\.?l\.? ?bean|the north face|arc'?teryx|smith|oakley|salomon)\b/i;
@@ -144,7 +144,11 @@ export function rowProduct(assetId: string, p: EmailPart, products: Content['pro
   const textOf = (field: string) => texts[`${at}/${field}`] ?? Object.entries(texts)
     .find(([k]) => k.startsWith(`${at}/`) && k.length > at.length + 12 && field.startsWith(k.slice(at.length + 1)))?.[1];
   const said = (s?.texts ?? []).map(t => textOf(t.field)).filter((v): v is string => !!v).map(v => norm(v));
-  const says = (x: Content['products'][number]) => [x.line, x.body].some(l => l && said.includes(norm(l)));
+  // A line of its says the product's line or body -- whole, or opening a longer line it was set in ("For Standing Still
+  // In The Cold. The warmest in the series." is the parka's: its line, then a sentence of its body). A title fitted short
+  // ("StretchDown" begins all three of a range's names) can't tell the rows apart; their lines can.
+  const says = (x: Content['products'][number]) => [x.line, x.body].some(l => { const w = norm(l);
+    return w.length >= 8 && said.some(v => v === w || v.startsWith(`${w} `)); });
   if (p.product) {
     const x = products.find(y => keyOf(y) === p.product);
     // The product it was recorded with, unless its lines are plainly another's (a restyle before this matched by
@@ -471,11 +475,9 @@ export function cdpFill(sheet: Sheet, given: Content, reads: Record<string, File
     }
     // The CPLP page (cplpPage.ts): its Card Hero filled from its copy as before; the LP's words round it the brief's -- its
     // page title the brand, its About the brand's About -- and another campaign's terms a placeholder. The store's own stay.
-    for (const t of cplpPage(a.format)?.texts ?? []) {
-      const key = `${a.id}/${t.field}`;
-      if (t.legal) texts[key] = TERMS_PLACEHOLDER;
-      else if (t.kind === 'section') texts[key] = t.chars.trim().length > 60 ? fit(content.about ?? content.intro ?? '', t.chars, notes) : brand;
-    }
+    // (cplpPageWords: the same words desktop and mobile, and what a campaign loaded later is repaired with.)
+    for (const w of cplpPageWords(a.format, brand, cplpAbout(content)))
+      texts[`${a.id}/${w.field}`] = w.text === brand || w.text === TERMS_PLACEHOLDER ? w.text : fit(w.text, w.board, notes);
     if (a.format !== 'email-body') return { ...a, copy };
 
     // An email, by the rules (a composed campaign's is laid out over this by compose.ts).

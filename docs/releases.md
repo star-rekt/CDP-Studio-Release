@@ -33,6 +33,7 @@ once from its manifest.
 ## Log
 | Date | Mirror | Source | What it brought |
 |---|---|---|---|
+| 2026-12-15 | `04711f2` | `a27c76e` (`cdp-first-pass`) | Backcountry's copy style guide applied to every line the first pass writes (Title Case headlines and buttons, sentence-case subheads and body, en dashes, 10/9, 8pm, Oxford comma; email buttons in full caps), Brief's original a click away, proof flags with Apply the guide; Sender Name opens the email's subject band; long body copy left-aligned past 6 lines; product names never shortened (Mountain Hardwear's StretchDown names); every social says something different (story frames and the paid post written apart, one call). |
 | 2026-12-11 | `2ff8c84` | `7d89a46` (`cdp-first-pass`) | Figma import: pictures Figma can't take (a brief's CMYK JPEG logo, WebP, 16-bit) go in the export as sRGB JPEG or PNG -- the import had stopped with "createImage: Image type is unsupported". |
 | 2026-12-10 | `ea2398f` | `01f98d2` (`cdp-first-pass`) | Socials and stories: Delete button takes the CTA off with its words (a paid size's from all three sizes); a dashed box in the editor restores it; gone from the PNG and Figma exports. |
 | 2026-12-10 | `de844a5` | `6e26173` (`cdp-first-pass`) | CPLP Card Hero: the block beside the picture takes a colour (Build or Fine-tune, Backcountry fills; light words and button on a dark fill), and the brand line is the brand's logo (its name only when there's no logo). |

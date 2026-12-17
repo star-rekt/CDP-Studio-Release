@@ -18,6 +18,7 @@
  */
 import type { Clip, Doc, Layer, MotionFrameTracks, Variant } from './brief';
 import { repeatTracks, timelineLength } from './repeat';
+import { linearPaint } from './gradient';
 
 figma.showUI(__html__, { width: 400, height: 560, themeColors: true });
 // The open file's name, so the panel can say when it isn't this campaign's.
@@ -294,7 +295,9 @@ function makeNode(l: Layer, images: Record<string, string>, vectors: Record<stri
 
   const r = figma.createRectangle();
   r.resize(l.width, l.height);
-  r.fills = [{ type: 'SOLID', color: rgb(l.fill), opacity: l.opacity ?? 1 }];
+  // Its colour, then its gradients over it -- Figma's last fill is the top one, CSS's first gradient is.
+  r.fills = [...(l.fill ? [{ type: 'SOLID' as const, color: rgb(l.fill), opacity: l.opacity ?? 1 }] : []),
+    ...(l.gradients ?? []).slice().reverse().map(g => linearPaint(g, l.width, l.height))];
   if (l.radius) r.cornerRadius = Math.min(l.radius, Math.min(l.width, l.height) / 2);
   return r;
 }

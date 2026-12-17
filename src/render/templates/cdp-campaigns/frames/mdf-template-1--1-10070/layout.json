@@ -2391,7 +2391,7 @@
    "radius": 100
   },
   "1:10121": {
-   "name": "WoMen’s Kits",
+   "name": "Women’s Kits",
    "type": "TEXT",
    "parent": "1:10116",
    "visible": false,
@@ -2407,7 +2407,7 @@
     }
    ],
    "text": {
-    "chars": "WoMen’s Kits",
+    "chars": "Women’s Kits",
     "family": "Flama Condensed",
     "weight": 700,
     "size": 50,
@@ -3458,7 +3458,7 @@
     }
    ],
    "text": {
-    "chars": "Shop WoMen’s",
+    "chars": "Shop Women’s",
     "family": "Flama Condensed",
     "weight": 700,
     "size": 50,
@@ -4174,7 +4174,7 @@
    "radius": 100
   },
   "1:10171": {
-   "name": "WoMen’s Kits",
+   "name": "Women’s Kits",
    "type": "TEXT",
    "parent": "1:10166",
    "visible": false,
@@ -4190,7 +4190,7 @@
     }
    ],
    "text": {
-    "chars": "WoMen’s Kits",
+    "chars": "Women’s Kits",
     "family": "Flama Condensed",
     "weight": 700,
     "size": 50,
@@ -5375,7 +5375,7 @@
    "radius": 100
   },
   "1:10399": {
-   "name": "WoMen’s Kits",
+   "name": "Women’s Kits",
    "type": "TEXT",
    "parent": "1:10394",
    "visible": false,
@@ -5391,7 +5391,7 @@
     }
    ],
    "text": {
-    "chars": "WoMen’s Kits",
+    "chars": "Women’s Kits",
     "family": "Flama Condensed",
     "weight": 700,
     "size": 50,
@@ -6407,7 +6407,7 @@
    }
   },
   "I1:10254;5256:7972": {
-   "name": "©Bcakcountrycom. All rights reserved.",
+   "name": "©Backcountry.com. All rights reserved.",
    "type": "TEXT",
    "parent": "1:10254",
    "visible": true,
@@ -6423,7 +6423,7 @@
     }
    ],
    "text": {
-    "chars": "©Bcakcountrycom. All rights reserved. ",
+    "chars": "©Backcountry.com. All rights reserved. ",
     "family": "Aktiv Grotesk",
     "weight": 400,
     "size": 20,

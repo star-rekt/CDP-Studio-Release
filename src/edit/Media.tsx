@@ -100,6 +100,10 @@ export function Media({ id, src, alt, style, title, fill }: {
     ...style,
     width: typeof style?.width === 'number' ? style.width * sc : style?.width,
     height: typeof style?.height === 'number' ? style.height * sc : style?.height,
+    // Placed on a frame (absolutely, at a number), it grows about its own middle, left and right alike: a centred logo
+    // stays centred (the user, 2026-12-18: it grew to the right, off centre). In a row it grows from its edge, as above.
+    ...(style?.position === 'absolute' && typeof style.left === 'number' && typeof style.width === 'number'
+      ? { left: style.left - style.width * (sc - 1) / 2 } : {}),
   };
   // Moved in the page's own axes (first), then the board's turn, then any turn of the designer's
   // own (about its centre): moved after a turn it went the turned way and pivoted.

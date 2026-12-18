@@ -62,6 +62,9 @@ export type SheetAsset = {
   scope: Scope;
   label: string;
   variant: string;              // the chosen design ('base' when the format has one)
+  /** A story frame's copy version (Blake Hedges's story blanks, the user 2026-12-18): v1 headline and line at the top,
+   *  v2 the line alone at the top, v3 both above the link sticker. Unset: v1. */
+  copyAt?: 'v1' | 'v2' | 'v3';
   copy: Copy;
   media: { photo?: string; brands?: string[] };
   /** Only email-body carries these; everything else is a single composition. */

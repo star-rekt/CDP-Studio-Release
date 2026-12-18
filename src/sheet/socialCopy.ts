@@ -30,7 +30,7 @@ export function socialNeeds(sheet: Sheet, content: Content, paidComposed: boolea
   const slides = briefSlides(sheet.brief.text, content);
   const seen = new Set<string>(), want: SocialAsk[] = [], used: string[] = [];
   for (const s of socials(sheet)) {
-    const own = s.kind === 'story' ? !!slides[s.frame - 1]?.headline && norm(slides[s.frame - 1].headline) === norm(s.headline) : paidHasOwnCopy(content);
+    const own = s.kind === 'story' ? !!slides[s.frame - 1]?.headline && norm(slides[s.frame - 1]!.headline) === norm(s.headline) : paidHasOwnCopy(content);
     const repeats = !s.headline.trim() || seen.has(norm(s.headline)) || (!!s.line.trim() && seen.has(norm(s.line)));
     if (own || (!repeats && !(s.kind === 'paid' && !paidComposed))) {
       for (const l of [s.headline, s.line]) if (l.trim()) { seen.add(norm(l)); used.push(l); }

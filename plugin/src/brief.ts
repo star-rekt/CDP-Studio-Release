@@ -24,7 +24,9 @@ export type Layer = ({ parent?: number;
       /** An element that cuts what's inside it. Its true box and turn, its
        *  corners, and its outline when it isn't a rectangle. */
       x: number; y: number; width: number; height: number; radius?: number; rotation?: number;
-      path?: { path: string; view: [number, number] }; stroke?: string; strokeWidth?: number }
+      path?: { path: string; view: [number, number] }; stroke?: string; strokeWidth?: number;
+      /** An email's section, and a slice of it: an image of the email team's, set to export as JPG (studio slices.ts). */
+      section?: true; slice?: true | 'PNG' }
   | { n: number; name: string; group?: string; type: 'image'; src: string;
       x: number; y: number; width: number; height: number; radius?: number; rotation?: number;
       /** The shape the box is cut to, where it is not a rectangle. Without it

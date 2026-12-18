@@ -27,6 +27,9 @@ export type Feed = {
   whole?(slot: string): boolean;
   /** The brief's logo: one made for a dark ground (reversed) when the slot is on one. */
   logo(dark: boolean, slot?: string): string | undefined;
+  /** The brief's logo in one solid tone (the file reader's reading, or a Figma library variant so named), or none: a PLP
+   *  card's black and white logo files (PlpFiles.tsx) -- never another tone in its place. */
+  logoTone?(tone: 'black' | 'white'): string | undefined;
   /** A GIF slot's GIF, from the frames the fill chose for it (gifAssign), or nothing. */
   gif?(slot: string): GifRecipe | undefined;
   /** Whether the fill chose a file for the slot (assign) -- not dealt one. */
@@ -104,6 +107,7 @@ export function briefFeed(library: UserMedia[], files: string[], order: string[]
     assigned: slot => !!chosen(slot),
     whole: slot => { const m = assign[slot] ? library.find(x => x.id === assign[slot]) : undefined; return !!m && kindOf(m) === 'product'; },
     // An uploaded logo can't be recoloured, so one made for the ground comes first, then a vector.
+    logoTone: tone => logos.find(m => reads[m.id]?.tone === tone || (m.tags.includes('from:figma-logos') && new RegExp(`·\\s*${tone}$`, 'i').test(m.name)))?.file,
     logo: dark => [...logos].sort((a, b) =>
       (+(b.tags.includes('reversed') === dark) - +(a.tags.includes('reversed') === dark)) || (+b.vector - +a.vector))[0]?.file,
   };

@@ -14,7 +14,7 @@
  *  `nudges` are per-layer corrections the lab's fix loop found to match
  *  Figma's render (dx/dy px; for text ls: letter spacing px, fs: size
  *  factor, lh: line height px). NudgeOverride lets the lab try one live. */
-import { Children, createContext, Fragment, isValidElement, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Children, createContext, Fragment, isValidElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Editable } from '../../edit/Editable';
 import { Media } from '../../edit/Media';
 import { useEdits, textOf, moveOf, sizeOf as scaleOf, rotOf } from '../../edit/store';
@@ -22,6 +22,7 @@ import { CopyBlock } from '../../edit/autoPlace';
 import { boardFit, measureAndFit } from '../../model/textContracts';
 import { stack } from '../../fonts';
 import { placeIn, typeOf, shadowFilter, type FigmaLayer, type FigmaLayout, type FigmaPaint } from './layout';
+import { CdpMove } from '../templates/cdp-campaigns/Background';
 
 /** Figma's auto layout drawn as flow (the user, 2026-12-07; the only way the boards are drawn since 2026-12-10, no
  *  switch): a layer in an auto-layout frame takes its place in a flexbox row or column -- its padding, gap and alignment
@@ -217,8 +218,178 @@ export type Band = { top: number; height: number; blocks: string[]; name?: strin
   /** Its style, where the email shows it more than once (three product rows of one style): its lines are set at one
    *  size across them -- the smallest any of them is fitted to (the user, 2026-12-17: titles at 60, 52 and 70px in
    *  one email read as three designs). */
-  siblings?: string };
+  siblings?: string;
+  /** A product row's layers set in the house's row styles (rowRestyle, understand.ts): its title, body and button labels. */
+  restyle?: RowRestyle;
+  /** A header that draws no button: one drawn on it (the user, 2026-12-18) -- the section's id, its words. */
+  heroCta?: { id: string; words: string };
+  /** Button labels to take out, with their buttons (a copy section's: no button under the header's own). */
+  drop?: string[];
+  /** A header's button labels: each button set in a row of its own, to grow round its words (soleButton). */
+  grow?: string[];
+  /** A section whose parts sit closer (every one but the header, nav and footer): its room capped. */
+  tight?: boolean };
 export const FigmaBand = createContext<Band | null>(null);
+/** Type set over a board's own, by layer (a PLP card's header and subhead at Blake Hedges's mock sizes): drawn so, and
+ *  exported so. */
+export const BoardType = createContext<Record<string, Partial<NonNullable<FigmaLayer['text']>>> | null>(null);
+/** A board's spacing set by hand, by layer (cdp-campaigns/spacing.ts): a frame's padding, a column's room before each
+ *  part and after the last, a height, a move down of a layer and all it holds. */
+export const BoardSpacing = createContext<Record<string, { pad?: [number, number, number, number]; gaps?: number[]; tail?: number; h?: number; dx?: number; dy?: number }> | null>(null);
+
+/** A product row's title, body and button labels, by board layer, to set in Blake Hedges's row styles (BC26_0516
+ *  Figma, his section 46:5123 and CTA frames; the user, 2026-12-18: every product row design). */
+export type RowRestyle = { title: string[]; body: string[]; labels: string[] };
+const restyled = new WeakMap<FigmaLayout, Map<string, { layout: FigmaLayout; ids: Set<string>; less: number }>>();
+/** The board with a product row in those styles: the title Tiempos Headline 600 70/80 #222222, the body Flama 600
+ *  50/60; each button 500 x 114 in #121212 (the board's texture left off), its label Blake's 342 px box 79 px in,
+ *  white Flama Condensed 700 50, tracked 3, in capitals -- a text link (designs 6 and 7: words, an underline, an arrow)
+ *  made a button the same, its underline and arrow out. Each button keeps its centre. The layers changed are returned
+ *  too: the lab's nudges for the board's own type don't apply to them. */
+function patchBand(layout: FigmaLayout, band: Band): { layout: FigmaLayout; ids: Set<string>; less: number } {
+  const r: RowRestyle = band.restyle ?? { title: [], body: [], labels: [] };
+  const key = JSON.stringify([band.restyle, band.heroCta?.words, band.drop, band.grow, band.tight, band.blocks]), memo = restyled.get(layout) ?? new Map(); restyled.set(layout, memo);
+  const hit = memo.get(key); if (hit) return hit;
+  const L = { ...layout.layers }, ids = new Set<string>();
+  // A button's own box: the painted shape round its label, not much bigger than it (a pill -- as understand.ts tells a
+  // button). (Not a painted row further up: design 7's white row is no button.)
+  const pillOf = (id: string) => {
+    const lab = L[id];
+    for (let u: string | null = lab?.parent ?? null, n = 0; u && L[u] && n < 3; u = L[u].parent, n++) {
+      const c = L[u];
+      if ((c.paints?.length || c.fill) && c.h <= lab.h * 3.5 && c.w <= layout.size[0] * 0.75 && c.x <= lab.x + 1 && c.x + c.w >= lab.x + lab.w - 1) return u;
+    }
+    return undefined;
+  };
+  // A copy section's buttons out, with the row that held only them: what follows closes up.
+  for (const id of band.drop ?? []) {
+    const lab = L[id]; if (!lab) continue;
+    const box = pillOf(id) ?? lab.parent ?? id;
+    L[box] = { ...L[box], visible: false }; L[id] = { ...lab, visible: false }; ids.add(box); ids.add(id);
+    let gone = box, up = L[box].parent;
+    if (up && !band.blocks.includes(up) && Object.values(L).every(x => x.parent !== up || !x.visible)) { L[up] = { ...L[up], visible: false }; gone = up; up = L[up].parent; }
+    // The frames it was in give up its room, up to the section's block, as Figma's auto layout closes up round a hidden
+    // layer: a column by its height (and its gap), a row to its tallest left. (A block drawn by a slot keeps its board
+    // size otherwise.)
+    // (The last part of its column gone, the column keeps 40 px under what's left: words never run into the next section.)
+    const h = L[gone].h;
+    let kept = false;
+    for (let u = up, last = gone; u && L[u]; last = u, u = L[u].parent) {
+      const f = L[u];
+      // (Where the template's spacing is set by hand -- spacing.ts -- its own padding stands.)
+      const wasLast = band.tight && !kept && f.flow?.dir === 'V' && !Object.entries(L).some(([k, x]) => x.parent === u && x.visible && x.y > L[last].y);
+      if (f.flow?.dir === 'V' && wasLast) { kept = true;
+        L[u] = { ...f, h: Math.max(0, f.h - h - (f.flow.gap ?? 0) + Math.max(0, 40 - f.flow.pad[2])), flow: { ...f.flow, pad: [f.flow.pad[0], f.flow.pad[1], Math.max(f.flow.pad[2], 40), f.flow.pad[3]],
+          ...(f.flow.gaps ? { tail: Math.max(f.flow.tail ?? 0, 40) } : null) } }; }
+      else if (f.flow?.dir === 'V') L[u] = { ...f, h: Math.max(0, f.h - h - (f.flow.gap ?? 0)) };
+      else if (f.flow?.dir === 'H') L[u] = { ...f, h: Math.max(...Object.values(L).filter(x => x.parent === u && x.visible).map(x => x.h), 0) + f.flow.pad[0] + f.flow.pad[2] };
+      ids.add(u);
+      if (band.blocks.includes(u) || !f.flow) break;
+      void last;
+    }
+  }
+  // A header's own buttons grow round their words ("Shop <brand>", the user, 2026-12-18) as a button alone in its row
+  // does (soleButton): each set in a row of its own across its frame, in the button's place -- in its frame's flow, in
+  // its order -- the button centred in it.
+  for (const id of band.grow ?? []) {
+    const bid = pillOf(id), b = bid ? L[bid] : undefined, P = b?.parent ? L[b.parent] : undefined;
+    if (!bid || !b || !P || !b.flow) continue;
+    const row = `${bid}~row`, x = P.flow ? P.x + P.flow.pad[3] : P.x, w = P.flow ? P.w - P.flow.pad[1] - P.flow.pad[3] : P.w;
+    const at = Object.keys(L).indexOf(bid), keys = Object.keys(L);
+    const made: FigmaLayer = { name: 'CTA', type: 'FRAME', parent: b.parent, visible: true, x, y: b.y, w, h: b.h,
+      flow: { dir: 'H', pad: [0, 0, 0, 0], gap: 0, main: 'CENTER', grows: true, exact: true }, ...(b.item ? { item: b.item } : null) };
+    const next = Object.fromEntries([...keys.slice(0, at).map(k => [k, L[k]]), [row, made], ...keys.slice(at).map(k => [k, L[k]])]) as typeof L;
+    next[bid] = { ...b, parent: row, item: undefined };
+    for (const k of Object.keys(L)) delete L[k];
+    Object.assign(L, next);
+    ids.add(bid); ids.add(row);
+  }
+  // The header's button, where its design draws none: white, 500 x 114, its words Flama Condensed 700 50 in capitals
+  // (the house's hero button, designs 2, 4, 7). In a header laid out as a column (design 1's line and logo over its
+  // photo) it's the column's last item, 40 px under the one before, and the header grows round it; on a header that's
+  // its photo alone (design 5), over the photo, 75 px off its foot.
+  if (band.heroCta) {
+    const blocks = band.blocks.map(b => L[b]).filter(Boolean);
+    const col = band.blocks.find(b => L[b]?.flow?.dir === 'V' && L[b].w >= layout.size[0] * 0.9);
+    const host = col ?? band.blocks.slice().sort((a, b) => L[b].w * L[b].h - L[a].w * L[a].h)[0];
+    if (host && blocks.length) {
+      const H = L[host], inside = Object.values(L).filter(x => x.parent === host && x.visible);
+      const y = col ? Math.max(H.y, ...inside.map(x => x.y + x.h)) + 40 : H.y + H.h - 75 - 114, x = H.x + (H.w - 500) / 2;
+      // (In a row of its own across the header: a button alone in its row grows round its words, as the email's do --
+      // soleButton -- to two-thirds of the email's width, past that its words fitted.)
+      L['hero-cta-row'] = { name: 'CTA', type: 'FRAME', parent: host, visible: true, x: H.x, y, w: H.w, h: 114,
+        flow: { dir: 'H', pad: [0, 0, 0, 0], gap: 0, main: 'CENTER', grows: true, exact: true } };
+      L['hero-cta'] = { name: 'Button', type: 'FRAME', parent: 'hero-cta-row', visible: true, x, y, w: 500, h: 114, paints: [{ type: 'SOLID', color: '#FFFFFF' }], fill: '#FFFFFF',
+        flow: { dir: 'V', pad: [0, 0, 0, 0], gap: 0, gaps: [32], tail: 32, grows: true, exact: true } };
+      L['hero-cta~label'] = { name: 'Label', type: 'TEXT', parent: 'hero-cta', visible: true, x: x + 79, y: y + 32, w: 342, h: 50, paints: [{ type: 'SOLID', color: '#121212' }],
+        text: { chars: band.heroCta.words, family: 'Flama Condensed', weight: 700, size: 50, lineHeight: 50, letterSpacing: 3, align: 'CENTER', valign: 'TOP',
+          resize: 'NONE', trim: false, case: 'UPPER' } } as FigmaLayer;
+      if (col && H.flow?.gaps) L[host] = { ...H, flow: { ...H.flow, gaps: [...H.flow.gaps, 40] } };
+    }
+  }
+  const solid = (color: string): FigmaPaint[] => [{ type: 'SOLID', color }];
+  const type = (id: string, t: Partial<NonNullable<FigmaLayer['text']>>, colour?: string) => {
+    const l = L[id]; if (!l?.text) return;
+    // (Its box as many lines tall at the new line as it held at the board's: a body set 50/60 where the board set
+    // 54/67.5 would otherwise keep the board's height, room under its words.)
+    const lines = Math.max(1, Math.round(l.h / (l.text.lineHeight || l.text.size * 1.2)));
+    const h = t.lineHeight ? lines * t.lineHeight : l.h;
+    L[id] = { ...l, h, text: { ...l.text, ...t, italic: false }, ...(colour ? { paints: solid(colour), fill: colour } : null) }; ids.add(id);
+  };
+  for (const id of r.title) type(id, { family: 'Tiempos Headline', weight: 600, size: 70, lineHeight: 80, letterSpacing: 0 }, '#222222');
+  for (const id of r.body) type(id, { family: 'Flama', weight: 600, size: 50, lineHeight: 60, letterSpacing: 0 });
+  for (const id of r.labels) {
+    const lab = L[id]; if (!lab?.text || !lab.parent) continue;
+    // Its button: the painted shape round it, not much bigger than it (a pill -- as understand.ts tells a button), else
+    // the frame it sits in (a text link's). (Not a painted row further up: design 7's white row is no button.)
+    let painted: string | undefined;
+    for (let u: string | null = lab.parent, n = 0; u && L[u] && n < 3; u = L[u].parent, n++) {
+      const c = L[u];
+      if ((c.paints?.length || c.fill) && c.h <= lab.h * 3.5 && c.w <= layout.size[0] * 0.75 && c.x <= lab.x + 1 && c.x + c.w >= lab.x + lab.w - 1) { painted = u; break; }
+    }
+    const bid = painted ?? lab.parent, box = L[bid];
+    if (!painted) for (const [k, x] of Object.entries(L))
+      if (k !== id && (x.parent === bid || (x.parent === box.parent && k !== bid && x.type === 'VECTOR'))) L[k] = { ...x, visible: false };
+    const x = box.x + (box.w - 500) / 2;
+    // (A text link's button sits in the middle of the room the link had -- its first frame up tall enough -- not on the
+    // picture above it.)
+    let room: FigmaLayer | undefined = painted ? undefined : box;
+    while (room && room.h < 114 && room.parent) room = L[room.parent];
+    const y = room && room.h >= 114 ? room.y + (room.h - 114) / 2 : box.y;
+    L[bid] = { ...box, x, y, w: 500, h: 114, paints: solid('#121212'), fill: '#121212', images: undefined, image: undefined,
+      ...(painted ? null : { flow: undefined, item: undefined }) };
+    L[id] = { ...lab, x: x + 79, y: y + 32, w: 342, h: 50, paints: solid('#FFFFFF'), fill: '#FFFFFF',
+      text: { ...lab.text, family: 'Flama Condensed', weight: 700, size: 50, lineHeight: 50, letterSpacing: 3, case: 'UPPER', align: 'CENTER',
+        italic: false, resize: lab.text.resize === 'WIDTH_AND_HEIGHT' ? 'NONE' : lab.text.resize } };
+    ids.add(id); ids.add(bid);
+  }
+  // One spacing for every section's parts (the user, 2026-12-18: the app's sections ran looser than the designer's --
+  // 75 px round a header, 92 each side of a row's swatches; "generalized", every part kept): in each frame laid out in
+  // flow, the room above, below and between its parts at most 40 px, and a band centred round what it holds (a row's
+  // swatches) that holding it with 40 px above and below. A frame over a picture keeps its room: there it places words
+  // on the picture.
+  if (band.tight) {
+    const MAX = 40;
+    const under = (id: string): string[] => Object.entries(L).filter(([, x]) => x.parent === id).flatMap(([k]) => [k, ...under(k)]);
+    const onPicture = (x: FigmaLayer) => !!x.image || !!x.images?.length || !!x.paints?.some(p => p.type === 'IMAGE');
+    for (const k of band.blocks.flatMap(b => [b, ...under(b)])) {
+      const f = L[k]; if (!f?.visible || !f.flow || onPicture(f)) continue;
+      const [t, r2, b2, l2] = f.flow.pad, cap = (v: number) => Math.min(v, MAX);
+      const flow = { ...f.flow, pad: [cap(t), r2, cap(b2), l2] as [number, number, number, number],
+        ...(f.flow.dir === 'V' ? { gap: cap(f.flow.gap), ...(f.flow.gaps ? { gaps: f.flow.gaps.map(cap) } : null),
+          ...(f.flow.tail !== undefined ? { tail: cap(f.flow.tail) } : null) } : null) };
+      let h = f.h;
+      const kids = Object.values(L).filter(x => x.parent === k && x.visible);
+      if (f.flow.dir === 'H' && f.flow.cross === 'CENTER' && kids.length) { const tall = Math.max(...kids.map(x => x.h)); if (h > tall + 2 * MAX) h = tall + 2 * MAX; }
+      L[k] = { ...f, h, flow }; ids.add(k);
+    }
+  }
+  // (What the section's own blocks gave up: its room below them doesn't take it back -- the section closes up.)
+  const less = band.blocks.reduce((t, b) => t + Math.max(0, (layout.layers[b]?.h ?? 0) - (L[b]?.h ?? 0)), 0);
+  const out = { layout: { ...layout, layers: L }, ids, less };
+  memo.set(key, out);
+  return out;
+}
 
 /** The sizes the lines of an email's repeated sections are fitted to, by style and layer, by section: each reports its
  *  own, each is set at the smallest. `v` changes when one does, so the others draw again. */
@@ -255,8 +426,10 @@ export function Paint({ p, layout, w, h }: { p: FigmaPaint; layout: FigmaLayout;
     const m00 = d / det, m01 = -b / det, m10 = -c / det, m11 = a / det;
     const m02 = -(m00 * tx + m01 * ty), m12 = -(m10 * tx + m11 * ty);
     return <div style={{ ...base, overflow: 'hidden', opacity: p.opacity }}>
-      <div style={{ position: 'absolute', left: 0, top: 0, width: w, height: h, transformOrigin: '0 0',
-        transform: `matrix(${m00}, ${m10 * h / w}, ${m01 * w / h}, ${m11}, ${w * m02}, ${h * m12})`,
+      {/* (In the box's own terms -- its offset a share of its size -- so a box grown past the board's, a button round
+          longer words, carries its fill across all of it; at the board's size, the same px as before.) */}
+      <div style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', transformOrigin: '0 0',
+        transform: `translate(${m02 * 100}%, ${m12 * 100}%) matrix(${m00}, ${m10 * h / w}, ${m01 * w / h}, ${m11}, 0, 0)`,
         backgroundImage: `url(${src})`, backgroundSize: '100% 100%' }} />
     </div>;
   }
@@ -327,8 +500,15 @@ function useFontsIn() {
   }, []);
 }
 
-export function FigmaText({ l, box, nudge, id, text, contract, layout }: { l: FigmaLayer; box: CSSProperties & { width: number };
+/** The board a band draws, patched (patchBand), for the slots that name the board itself: a slot's text reads the
+ *  patched one (a header button in its own row knows it's alone there). */
+const BoardPatch = createContext<{ board: FigmaLayout; layout: FigmaLayout } | null>(null);
+export function FigmaText({ l, box, nudge, id, text, contract, layout: given }: { l: FigmaLayer; box: CSSProperties & { width: number };
   nudge: Nudge; id: string; text: string; contract: string; layout: FigmaLayout }) {
+  // (The same board, however the frame passes it: some frames draw a copy -- their own photo taken out -- and hand
+  // their slots the original.)
+  const patch = useContext(BoardPatch), same = !!patch && (patch.board === given || (patch.board.source?.node === given.source?.node && patch.board.source?.file === given.source?.file));
+  const layout = useMemo(() => same ? { ...given, layers: { ...given.layers, ...patch!.layout.layers } } : given, [same, given, patch]);
   const { edits } = useEdits();
   useFontsIn();
   const band = useBand(), siblings = useContext(SiblingFit), grow = useContext(SoleGrow);
@@ -594,7 +774,36 @@ function Layer({ id, layout, kids, slots, nudges, plain, bare, celled, root }: {
   </div>);
 }
 
-export function FigmaLayers({ layout, slots = {}, nudges = {}, copy }: { layout: FigmaLayout;
+type LayersProps = Parameters<typeof FigmaLayersInner>[0];
+/** A board drawn as layers -- patched first where its band asks (patchBand), the patched board shared with the slots'
+ *  own text (BoardPatch). */
+export function FigmaLayers(props: Omit<LayersProps, 'patched'>) {
+  const band = useBand(), type = useContext(BoardType), spacing = useContext(BoardSpacing);
+  const typed = useMemo(() => {
+    if (!type && !spacing) return props.layout;
+    const L: FigmaLayout['layers'] = Object.fromEntries(Object.entries(props.layout.layers)
+      .map(([k, l]) => [k, type?.[k] && l.text ? { ...l, text: { ...l.text, ...type[k] } } : l]));
+    for (const [id, p] of Object.entries(spacing ?? {})) {
+      const l = L[id]; if (!l) continue;
+      L[id] = { ...l, ...(p.h !== undefined ? { h: p.h } : null),
+        ...(l.flow && (p.pad || p.gaps || p.tail !== undefined) ? { flow: { ...l.flow, ...(p.pad ? { pad: p.pad } : null), ...(p.gaps ? { gaps: p.gaps, gap: 0 } : null),
+          ...(p.tail !== undefined ? { tail: p.tail } : null) } } : null) };
+      // (A move: the layer and everything in it -- the board's places are the frame's, not the parent's.)
+      if (p.dx || p.dy) { const move = (k: string) => { L[k] = { ...L[k], x: L[k].x + (p.dx ?? 0), y: L[k].y + (p.dy ?? 0) }; for (const c of Object.keys(L)) if (L[c].parent === k) move(c); }; move(id); }
+    }
+    return { ...props.layout, layers: L };
+  }, [props.layout, type, spacing]);
+  const banded = band && (band.restyle || band.heroCta || band.drop?.length || band.grow?.length || band.tight) ? patchBand(typed, band) : undefined;
+  const made = banded ?? (type || spacing ? { layout: typed, ids: new Set([...Object.keys(type ?? {}), ...Object.keys(spacing ?? {})]), less: 0 } : undefined);
+  // (What the section's own blocks gave up, against the board as drawn from Figma -- the spacing set by hand counted
+  // too: its room below them doesn't take it back.)
+  const patched = made && band ? { ...made, less: band.blocks.reduce((t, b) => t + Math.max(0, (props.layout.layers[b]?.h ?? 0) - (made.layout.layers[b]?.h ?? 0)), 0) } : made;
+  const drawn = <FigmaLayersInner {...props} patched={patched} />;
+  return patched ? <BoardPatch.Provider value={{ board: props.layout, layout: patched.layout }}>{drawn}</BoardPatch.Provider> : drawn;
+}
+
+function FigmaLayersInner({ layout: board, slots = {}, nudges = {}, copy, patched }: { layout: FigmaLayout;
+  patched?: ReturnType<typeof patchBand>;
   slots?: Record<string, Slot>; nudges?: Record<string, Nudge>;
   /** The copy's lockups (top-level layers), moved as one by smart placement
    *  round the photo (docs/smart-placement.md): drawn in a CopyBlock, in the
@@ -604,7 +813,16 @@ export function FigmaLayers({ layout, slots = {}, nudges = {}, copy }: { layout:
   const band = useBand();
   const flip = useContext(FlipCtx);
   const { edits } = useEdits();
-  const all = live ? { ...nudges, ...live } : nudges;
+  // (A product row in the house's row styles: drawn from the board so restyled, without the board type's nudges.)
+  const row = patched, layout = row?.layout ?? board;
+  // (The header's button: drawn as the boards' buttons are, moved as one, its words editable.)
+  if (band?.heroCta && layout.layers['hero-cta']) {
+    const cta = band.heroCta;
+    slots = { ...slots,
+      'hero-cta': (_l, _box, _n, draw) => <CdpMove id={`${cta.id}/hero-cta/button`}>{draw()}</CdpMove>,
+      'hero-cta~label': (l, box, n) => <FigmaText l={l} box={box} nudge={n} id={`${cta.id}/hero-cta`} contract="lab.text" layout={layout} text={cta.words} /> };
+  }
+  const all = Object.fromEntries(Object.entries(live ? { ...nudges, ...live } : nudges).filter(([k]) => !row?.ids.has(k)));
   const kids = new Map<string | null, string[]>();
   for (const [id, l] of Object.entries(layout.layers)) kids.set(l.parent, [...(kids.get(l.parent) ?? []), id]);
   const [w, h] = layout.size;
@@ -627,7 +845,7 @@ export function FigmaLayers({ layout, slots = {}, nudges = {}, copy }: { layout:
         {stack.flowing.map((id, i) => { const l = layout.layers[id];
           return <Layer key={id} id={id} layout={layout} kids={kids} slots={slots} nudges={all}
             root={{ marginTop: stack.before[i], marginLeft: flipped ? w - l.x - l.w : l.x,
-              ...(i === stack.flowing.length - 1 ? { marginBottom: stack.after } : null) }} />; })}
+              ...(i === stack.flowing.length - 1 ? { marginBottom: stack.after - (row?.less ?? 0) } : null) }} />; })}
         {/* The blocks that keep their place, at the board's spot from the band's top. */}
         {stack.loose.length > 0 && <div style={{ position: 'absolute', left: 0, right: 0, top: -(band?.top ?? 0), height: h, pointerEvents: 'none' }}>
           {stack.loose.map(id => <Layer key={id} id={id} layout={layout} kids={kids} slots={slots} nudges={all} />)}

@@ -450,7 +450,8 @@ export function cdpFill(sheet: Sheet, given: Content, reads: Record<string, File
     if (only && a.id !== only.asset) return a;
     // Every format's own copy: what the brief gives this kind of asset, else the campaign's headline, line and button.
     const own = ownOf(a.format);
-    const title = own.headline ?? content.headline, line = own.sub ?? content.subheadline ?? content.intro, button = own.cta ?? cta;
+    const title = own.headline ?? content.headline, line = own.sub ?? content.subheadline ?? content.intro;
+    const button = a.format === 'paid-social-story' ? storyButton(sheet.brief.text, content, stories.indexOf(a.id)) : own.cta ?? cta;
     let copy = { ...a.copy, ...(title ? { title } : {}), ...(line ? { body: line } : {}), ...(button ? { cta: button } : {}),
       // The email's subject and preview, however the brief labelled them -- and only the brief's: a template's own
       // (another campaign's "Insulation that keeps up with any kind of cold") is never left in. A brief giving none:
@@ -462,11 +463,12 @@ export function cdpFill(sheet: Sheet, given: Content, reads: Record<string, File
     const slide = a.format === 'paid-social-story' ? slides[stories.indexOf(a.id)] : undefined;
     if (slide) {
       const { body: _, ...rest } = copy;
-      copy = { ...rest, title: slide.headline || content.headline || a.copy.title, ...(slide.body ? { body: slide.body } : {}),
-        ...(slide.cta ? { cta: slide.cta } : {}) };
+      copy = { ...rest, title: slide.headline || content.headline || a.copy.title, ...(slide.body ? { body: slide.body } : {}) };
     }
     // A lab-made PLP card or LP: its own text slots by what they are.
-    if (/^(plp-card|lp)-/.test(a.format)) frameTexts(a);
+    if (/^(plp-card|lp)-/.test(a.format) && a.format !== 'plp-card-files') frameTexts(a);
+    // A PLP card's files: the button's link, where the brief gives one for it (else the team fills it in).
+    if (a.format === 'plp-card-files') { const url = plpLink(sheet.brief.text); if (url) texts[`${a.id}/cta-link`] = url; }
     // An LP's terms line is another campaign's (the board's "T&C's: 20% off… valid 6/7-6/9"): a placeholder in its place.
     if (/^lp-(desktop|mobile)$/.test(a.format)) {
       const list = DESIGNS.filter(d => d.format === a.format), base = a.variant.replace(/~flip$/, '');
@@ -772,7 +774,7 @@ export function unplacedLines(content: Content, assets: Sheet['assets'], texts: 
 
 /** The story's frames, in order, each with the lines the brief scripts for it ("Frame 1: …"); where the brief reader
  *  found none (labelled another way), the frames Claude read: its story lines by their frame. */
-export function briefSlides(briefText: string, content: Content): { headline: string; body?: string; cta?: string }[] {
+export function briefSlides(briefText: string, content: Content): ({ headline: string; body?: string; cta?: string } | undefined)[] {
   const read = readCdpBrief(briefText).slides;
   const fromCopy: { headline: string; body?: string; cta?: string }[] = [];
   for (const l of (content.copy ?? []).filter(x => x.for === 'story')) {
@@ -783,7 +785,28 @@ export function briefSlides(briefText: string, content: Content): { headline: st
     else if (!f.headline && l.role !== 'body') f.headline = l.text;
     else f.body = f.body ? `${f.body}\n${l.text}` : l.text;
   }
-  return read.length ? read : fromCopy.filter(Boolean);
+  // (Each frame at its own place: a brief giving frame 2 and not frame 1 gives frame 1 nothing -- packed, frame 2's lines
+  // had gone to frame 1.)
+  return read.length ? read : Array.from(fromCopy);
+}
+
+/** A story frame's link sticker words (the user, 2026-12-18): what the brief gives that frame, else what it gives its
+ *  stories, else the template's "Shop Now" (Blake Hedges's story blank 1_3) -- never the campaign's or the email's
+ *  button ("Shop All StretchDown", the email's closer, had reached a frame). `frame` counts from 0. */
+export function storyButton(briefText: string, content: Content, frame: number): string {
+  const own = briefSlides(briefText, content)[frame]?.cta?.trim();
+  const stories = (content.copy ?? []).filter(l => l.for === 'story' && l.role === 'cta' && !/frame|slide/i.test(l.part ?? ''))[0]?.text.trim();
+  return own || stories || 'Shop Now';
+}
+
+/** The link a brief gives its PLP card (Blake Hedges's PLP card spec: the CTA's URL): a web address on a line about the
+ *  PLP, its card, the landing page or its link; else none -- never a guess. */
+export function plpLink(briefText: string): string | undefined {
+  for (const line of briefText.split(/\n/)) {
+    const url = /https?:\/\/[^\s)>\]"']+/i.exec(line)?.[0];
+    if (url && /\bplp\b|landing|\bcta\b|link|url|destination/i.test(line)) return url.replace(/[.,;:]+$/, '');
+  }
+  return undefined;
 }
 
 /** Whether the brief gives the paid posts copy of their own (else Claude writes it: socialCopy.ts). */

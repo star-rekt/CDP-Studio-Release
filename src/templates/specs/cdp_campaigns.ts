@@ -75,8 +75,10 @@ const spec: TemplateSpec = {
       { format: 'secondary-email', size: [1200, 665] },
       // The brand page's modules (Cplp.tsx), at ContentStack's sizes; a callout -- the CPLP page -- is its Card Hero in the
       // LP's template (cplpPage.ts), the LP's width and the page's height.
-      { format: 'cplp-callout', size: [1280, 6617] }, { format: 'cplp-callout-mobile', size: [360, 7283] },
-      { format: 'cplp-card', size: [1440, 480] }]),
+      { format: 'cplp-callout', size: [1280, 6404] }, { format: 'cplp-callout-mobile', size: [360, 7283] },
+      { format: 'cplp-card', size: [1440, 480] },
+      // A PLP card's files for the web team, beside its two mocks (PlpFiles.tsx: Blake Hedges's PLP card spec).
+      { format: 'plp-card-files', size: [1758, 2214] }]),
 };
 
 export default spec;

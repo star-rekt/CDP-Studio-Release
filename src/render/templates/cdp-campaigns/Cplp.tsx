@@ -7,8 +7,8 @@
  *   - Callout (`cplp-callout` 1400 x 700, `cplp-callout-mobile` 360 x 568): the Card Hero (232:14663,
  *     232:14698) -- a copy panel (eyebrow, headline, line, one or two buttons) beside the picture,
  *     image right or left.
- *   - Category card (`cplp-card`, 1440 x 480): a label on Sandstone (the board's "Men's Skis"), or on a
- *     photo.
+ *   - CPLP tile (`cplp-card`, 1440 x 480): a label on a solid colour -- Sandstone unless another is picked (the user,
+ *     2026-12-18: CPLP tiles are solid colours, never a photo).
  *  The LP itself (`lp-desktop`, `lp-mobile`) is the boards' own page (design 2 by default).
  *
  *  Content ids: `cplp/<scope>/<module>/<slot>` (module: billboard, callout-N, card-N); the
@@ -32,8 +32,7 @@ import { FigmaBand } from '../../figma/FigmaLayers';
 export { cplpRoot, cplpIndex, cplpModule, CPLP_FORMATS } from './cplpIds';
 
 const S = '/cdp-social/';
-const PH = { hero: `${S}f875b2944ef55451292f9e313280942bbbfb81a9.jpg`, callout: `${S}82e0db47355d6dcb7949d9ce84a276e4775333ba.jpg`,
-  card: `${S}33928d3549c0e9a91d591b55c6700de532f165f6.jpg` };
+const PH = { hero: `${S}f875b2944ef55451292f9e313280942bbbfb81a9.jpg`, callout: `${S}82e0db47355d6dcb7949d9ce84a276e4775333ba.jpg` };
 const INK = '#000000', PANEL = '#F3F3F3', WHITE = '#FFFFFF', SANDSTONE = '#F4EDE1';
 const serif = '"Tiempos Headline", Georgia, serif', sans = 'Flama, "Aktiv Grotesk", system-ui, sans-serif';
 const condensed = '"Flama Condensed", Flama, system-ui, sans-serif';
@@ -98,21 +97,25 @@ function Callout({ c, n, W, mobile, left }: { c: Ctx; n: number; W: number; mobi
       {button(`${id}/cta`, c.asset.copy.cta || 'Shop Now', k, ink)}{c.asset.copy.cta2 && button(`${id}/cta-2`, c.asset.copy.cta2, k, ink)}</div>
   </Ground>;
   if (mobile) return <div style={{ width: W, flex: 'none' }}>{photo(c, `${id}/image/photo`, W, 270, PH.callout)}{panel(W, 298)}</div>;
-  const pw = Math.round(W * 3 / 7), H = Math.round(W / 2);
+  // (3:1 -- the brand team sizes these close to 3:1, Blake Hedges's note on the CPLP callout, BC26_0516 Figma, the user
+  // 2026-12-18; it was 2:1.)
+  const pw = Math.round(W * 3 / 7), H = Math.round(W / 3);
   return <div style={{ display: 'flex', flexDirection: left ? 'row-reverse' : 'row', width: W, flex: 'none' }}>
     {panel(pw, H)}{photo(c, `${id}/image/photo`, W - pw, H, PH.callout, { height: 'auto', minHeight: H, alignSelf: 'stretch' })}</div>;
 }
 
-/** A category card (3x1): a label on Sandstone, or on a photo. A longer label wraps onto another line, centred, inside
- *  the card's margins (auto layout, 2026-12-10) -- never run off its edges. */
-function Card({ c, n, W, onPhoto }: { c: Ctx; n: number; W: number; onPhoto: boolean }) {
+/** A CPLP tile (3x1, "New Arrivals", "Shop All"): its label on a solid colour, Sandstone unless the user picks another
+ *  (`<card>/fill`; on a dark one the label turns white). A longer label wraps onto another line, centred, inside the
+ *  tile's margins (auto layout, 2026-12-10) -- never run off its edges. */
+function Card({ c, n, W }: { c: Ctx; n: number; W: number }) {
+  // (Its label as Blake Hedges's BC_CPLP_Card sets it, BC26_0516 Figma, the user 2026-12-18: Flama 750 at 135.85 of 480,
+  // line 139, #121212, 64 px in from each side.)
   const id = `${c.root}/card-${n}`, H = Math.round(W / 3);
-  return <div style={{ position: 'relative', width: W, height: H, overflow: 'hidden', background: SANDSTONE, flex: 'none',
-    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: `0 ${Math.round(W * 0.07)}px`, boxSizing: 'border-box' }}>
-    {onPhoto && photo(c, `${id}/background/photo`, W, H, PH.card, { position: 'absolute', left: 0, top: 0 })}
-    {onPhoto && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.28)', pointerEvents: 'none' }} />}
-    <CdpButton id={`${id}/label/button`} style={{ flex: '0 1 auto', maxWidth: '100%' }}>{line(`${id}/label`, ['Shop All', 'New Arrivals', 'Best Sellers'][(n - 1) % 3], t(H * 0.2, sans, 700, { position: 'relative', color: onPhoto ? WHITE : INK, textAlign: 'center' }))}</CdpButton>
-  </div>;
+  const { edits } = useEdits(), dark = isDark(paintOf(edits, `${id}/fill`).bg ?? SANDSTONE);
+  return <Ground id={`${id}/fill`} style={{ position: 'relative', width: W, height: H, overflow: 'hidden', background: SANDSTONE, flex: 'none',
+    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: `0 ${Math.round(W * 64 / 1440)}px`, boxSizing: 'border-box' }}>
+    <CdpButton id={`${id}/label/button`} style={{ flex: '0 1 auto', maxWidth: '100%' }}>{line(`${id}/label`, ['Shop All', 'New Arrivals', 'Best Sellers'][(n - 1) % 3], t(H * 135.85 / 480, sans, 750, { position: 'relative', lineHeight: 139 / 135.85, color: dark ? WHITE : '#121212', textAlign: 'center' }))}</CdpButton>
+  </Ground>;
 }
 
 /** The Card Hero in the LP's template (cplpPage.ts): the LP board's bands above and below, the Card Hero -- as drawn on
@@ -135,7 +138,7 @@ export function CdpCplpModule({ asset, design }: { asset: SheetAsset; design?: s
   if (asset.format === 'cplp-callout' || asset.format === 'cplp-callout-mobile') return <CplpPage asset={asset} design={design} />;
   const c = ctxOf(asset), [W, H] = asset.size;
   const body = asset.format === 'brand-billboard' ? <Billboard c={c} W={W} H={H} />
-    : <Card c={c} n={cplpIndex(asset.id)} W={W} onPhoto={design === 'photo'} />;
+    : <Card c={c} n={cplpIndex(asset.id)} W={W} />;
   return <Ground id={`${asset.id}/fill`} className="sheet" data-figma-compiled="" style={{ width: W, height: H, position: 'relative', overflow: 'hidden', background: WHITE }}>
     {body}</Ground>;
 }

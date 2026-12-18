@@ -274,6 +274,47 @@ export function textRolesOf(p: EmailPart): { field: string; role: TextRole; char
   });
 }
 
+/** A header that draws no button (designs 1 and 5): one is drawn on it (FigmaLayers `patchBand`; the user, 2026-12-18:
+ *  the email team's hard requirement -- on the header, not a section under it). */
+export const headerWantsButton = (p: EmailPart) => describeSection(p).role === 'header' && !textRolesOf(p).some(r => r.role === 'button');
+
+/** A PLP card's header and subhead at Blake Hedges's mock sizes (BC26_0516 Figma, PLP Card_Desktop/Mobile Mock; the
+ *  user, 2026-12-18): Flama 700 48/50 and Flama 600 32/37 -- by board layer (FigmaLayers `BoardType`). */
+export function plpType(component: string): Record<string, { size: number; lineHeight: number }> | undefined {
+  // (By its board's component: a design's id names one design of each asset type.)
+  const path = Object.keys(FRAMES).find(x => component in FRAMES[x]);
+  const figma = path ? Object.entries(FRAMES[path]).find(([k]) => k.endsWith('_FIGMA'))?.[1] as Record<string, string> | undefined : undefined;
+  if (!figma?.header || !figma.subhead) return undefined;
+  return { [figma.header]: { size: 48, lineHeight: 50 }, [figma.subhead]: { size: 32, lineHeight: 37 } };
+}
+
+/** A header's button labels, as board layers: its buttons grow round their words (FigmaLayers `patchBand`). */
+export function headerButtons(p: EmailPart): string[] | undefined {
+  if (describeSection(p).role !== 'header') return undefined;
+  const b = boardOf(p.design); if (!b) return undefined;
+  const ids = textRolesOf(p).filter(r => r.role === 'button').map(r => b.figma[r.field]).filter((x): x is string => !!x);
+  return ids.length ? ids : undefined;
+}
+
+/** A copy section's button labels, as board layers, to take out (the user, 2026-12-18: no button under the header's
+ *  copy -- the header carries the email's first button). */
+export function copyButtons(p: EmailPart): string[] | undefined {
+  if (describeSection(p).role !== 'body-copy') return undefined;
+  const b = boardOf(p.design); if (!b) return undefined;
+  const ids = textRolesOf(p).filter(r => r.role === 'button').map(r => b.figma[r.field]).filter((x): x is string => !!x);
+  return ids.length ? ids : undefined;
+}
+
+/** A product row's title, body lines and button labels as board layers, to draw in the house's row styles
+ *  (FigmaLayers `restyleRow`; the user, 2026-12-18: every product row design); undefined for anything else. */
+export function rowRestyle(p: EmailPart): { title: string[]; body: string[]; labels: string[] } | undefined {
+  if (cdpGroupOf(p) !== 'row') return undefined;
+  const b = boardOf(p.design); if (!b) return undefined;
+  const roles = textRolesOf(p);
+  const ids = (ok: (role: TextRole) => boolean) => [...new Set(roles.filter(r => ok(r.role)).map(r => b.figma[r.field]).filter((x): x is string => !!x))];
+  return { title: ids(r => r === 'headline'), body: ids(r => r === 'paragraph' || r === 'line'), labels: ids(r => r === 'button') };
+}
+
 /** A board's own words that belong to no campaign -- the house's labels -- may stay where the brief has nothing for
  *  them; anything else a board says (another brand's product, its offer, its line) never does. */
 export const houseWords = (s: string) => /^(shop( now| all)?|new arrivals?|more new arrivals|just in|all[- ]new( from)?|new( arrival)?|featured|top picks|gearhead top picks|shop the collection|learn more|explore|discover more|see more|sale|men'?s|women'?s|kids)[.!]?$/i

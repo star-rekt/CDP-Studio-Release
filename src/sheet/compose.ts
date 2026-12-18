@@ -14,7 +14,7 @@ import { describeSection } from '../render/templates/cdp-campaigns/understand';
 import { containersOf, designsOf, resolve, type ContainerKind } from './contracts';
 import { CODED } from '../render/templates/cdp-campaigns/codedTemplates';
 import { HP_SIZES, PAID_SIZES, paidRoot } from '../render/templates/cdp-campaigns/cplpIds';
-import { pictureSlots } from './cdpFill';
+import { pictureSlots, storyButton } from './cdpFill';
 import { keepsNames, nameCore } from '../model/copyGuide';
 
 /** A line of words: a reference to the brief's or a product page's own (c3, p0.name, p0.line, p0.f2, brand,
@@ -507,6 +507,13 @@ export function applyAssetContent(sheet: Sheet, library: UserMedia[], assetId: s
   for (const [slot, t] of Object.entries(f.text)) { text[`${root}/${slot}`] = t.shown; if (t.claude && t.brief && t.brief !== t.shown) aiFit[`${root}/${slot}`] = { from: t.brief, text: t.shown, design: d.id, reworded: true }; }
   for (const [slot, n] of Object.entries(f.pics)) if (files[n]) assign[`${root}/${slot}`] = files[n].id;
   for (const [slot, ns] of Object.entries(f.gif)) gif[`${root}/${slot}`] = ns.map(n => files[n]?.id).filter((x): x is string => !!x);
+  // (A story's link sticker: the brief's words for it, else "Shop Now" -- never another part's button: storyButton.)
+  const stickerSlot = a.format === 'paid-social-story' && sheet.content ? containers.find(c => c.kind === 'button')?.slot : undefined;
+  if (stickerSlot) {
+    const words = storyButton(sheet.brief.text, sheet.content!, sheet.assets.filter(x => x.format === 'paid-social-story').findIndex(x => x.id === a.id));
+    f.text[stickerSlot] = { shown: words };
+    text[`${root}/${stickerSlot}`] = words; delete aiFit[`${root}/${stickerSlot}`];
+  }
   // (The coded templates read their words from the asset's copy too: its headline, its line, its button.)
   const said = (kind: string) => { const x = containers.find(c => c.kind === kind); return x ? f.text[x.slot]?.shown : undefined; };
   const copy = { ...a.copy, ...(said('headline') !== undefined ? { title: said('headline') } : {}),
@@ -574,7 +581,7 @@ export function applyAllAssets(sheet: Sheet, library: UserMedia[]): Sheet {
  *  (a brand-page callout's picture beside or over its panel; a framed photo inside its margins). */
 function slotRatios(a: Sheet['assets'][number], containers: ReturnType<typeof containersOf>): Record<string, number> {
   const R = a.size[0] / a.size[1];
-  return Object.fromEntries(containers.filter(x => /photo|shot|cutout/.test(x.kind)).map(x => [x.slot, x.ratio ?? (a.format === 'cplp-callout' && x.slot === 'image/photo' ? 8 / 7
+  return Object.fromEntries(containers.filter(x => /photo|shot|cutout/.test(x.kind)).map(x => [x.slot, x.ratio ?? (a.format === 'cplp-callout' && x.slot === 'image/photo' ? 12 / 7
     : a.format === 'cplp-callout-mobile' && x.slot === 'image/photo' ? a.size[0] / 270 : x.slot === 'frame/photo' ? R * 0.95 : R)]));
 }
 /** How wide an asset's widest photo slot is, in its design (the composition's). */

@@ -4,7 +4,8 @@
  *  its design's subject band saying the campaign's subject line and preview. */
 import type { SheetAsset } from '../../../sheet/types';
 import { useMemo, useRef, useState } from 'react';
-import { FigmaBand, FlipCtx, SiblingFit } from '../../figma/FigmaLayers';
+import { BoardSpacing, BoardType, FigmaBand, FlipCtx, SiblingFit } from '../../figma/FigmaLayers';
+import { SPACING } from './spacing';
 import { typeOf, type FigmaLayout } from '../../figma/layout';
 import { Editable } from '../../../edit/Editable';
 import type { DesignSection } from './designs';
@@ -12,8 +13,10 @@ import { sectionName } from '../../emailSections';
 import { DESIGNS } from './designs';
 import { COMPONENTS } from './components';
 import { cdpDesign, cdpOwnParts, cdpSectionOf, cdpSections, CDP_SECONDARY } from './sections';
+import { rowRestyle, headerWantsButton, headerButtons, copyButtons, plpType, describeSection } from './understand';
 import { CdpSocial, SOCIAL_FORMATS } from './Social';
 import { CdpHpCard, CdpHpCard43 } from './HpCard';
+import { CdpPlpFiles } from './PlpFiles';
 import { CdpCplpModule, CPLP_FORMATS } from './Cplp';
 import { CdpBanner, BANNER_FORMATS } from './Banners';
 
@@ -22,7 +25,7 @@ import { CdpBanner, BANNER_FORMATS } from './Banners';
 export const FLIPS: Record<string, string> = { 'plp-card-desktop': 'frame', 'lp-desktop:design-2': '2094:4495' };
 
 /** Whether the boards have a design for this format. */
-export const cdpHas = (format: string) => format === 'hp-card' || format === 'hp-card-4x3' || CPLP_FORMATS.has(format) || format === 'secondary-email' || BANNER_FORMATS.has(format)
+export const cdpHas = (format: string) => format === 'plp-card-files' || format === 'hp-card' || format === 'hp-card-4x3' || CPLP_FORMATS.has(format) || format === 'secondary-email' || BANNER_FORMATS.has(format)
   || DESIGNS.some(d => d.format === format);
 
 export function Cdp({ asset, design }: { asset: SheetAsset; design?: string }) {
@@ -30,6 +33,7 @@ export function Cdp({ asset, design }: { asset: SheetAsset; design?: string }) {
   if (SOCIAL_FORMATS.has(asset.format)) return <CdpSocial asset={asset} design={design} />;
   // The homepage card is coded (HpCard.tsx): the board's card frame is a blank placeholder.
   if (asset.format === 'hp-card') return <CdpHpCard asset={asset} />;
+  if (asset.format === 'plp-card-files') return <CdpPlpFiles asset={asset} />;
   if (asset.format === 'hp-card-4x3') return <CdpHpCard43 asset={asset} />;
   // The brand page's modules, each an asset (Cplp.tsx).
   if (CPLP_FORMATS.has(asset.format)) return <CdpCplpModule asset={asset} design={design} />;
@@ -47,7 +51,10 @@ export function Cdp({ asset, design }: { asset: SheetAsset; design?: string }) {
   const Design = d && COMPONENTS[d.component];
   if (Design && asset.format === 'email-body' && d.sections) return <CdpEmail asset={asset} design={d.id} width={d.size[0]} />;
   const flip = flipped ? FLIPS[`${asset.format}:${d?.id}`] ?? FLIPS[asset.format] : undefined;
-  return Design ? <FlipCtx.Provider value={flip}><Design asset={asset} /></FlipCtx.Provider> : <div className="gap">no CDP design for {asset.format}</div>;
+  // (A PLP card: its header and subhead at Blake's mock sizes.)
+  const type = /^plp-card-(desktop|mobile)$/.test(asset.format) && d ? plpType(d.component) : undefined;
+  const drawn = Design ? <FlipCtx.Provider value={flip}><Design asset={asset} /></FlipCtx.Provider> : <div className="gap">no CDP design for {asset.format}</div>;
+  return type ? <BoardType.Provider value={type}>{drawn}</BoardType.Provider> : drawn;
 }
 
 const LAYOUTS = import.meta.glob<FigmaLayout>('./frames/*/layout.json', { eager: true, import: 'default' });
@@ -83,6 +90,9 @@ function SubjectBand({ asset, design, notes }: { asset: SheetAsset; design: stri
 function CdpEmail({ asset, design, width }: { asset: SheetAsset; design: string; width: number }) {
   const notes = cdpSections(design).find(s => s.kind === 'notes');
   const parts = asset.parts ?? cdpOwnParts(design);
+  // The header's button words, where its design draws none: as a header's own (cdpFill) -- the brief's, else "Shop
+  // <brand>" (the user, 2026-12-18), growing round them.
+  const heroWords = asset.copy.cta || (asset.media.brands?.[0] ? `Shop ${asset.media.brands[0]}` : 'Shop Now');
   // A style shown more than once (three product rows of one style): its lines at one size across them (SiblingFit).
   const styleOf = (p: { design: string; section: number }) => `${p.design}:${p.section}`;
   const shown = parts.filter(p => !p.off && cdpSectionOf(p)?.kind !== 'notes').map(styleOf);
@@ -97,9 +107,13 @@ function CdpEmail({ asset, design, width }: { asset: SheetAsset; design: string;
       const Design = d && COMPONENTS[d.component];
       const siblings = shown.filter(x => x === styleOf(p)).length > 1 ? styleOf(p) : undefined;
       // data-part: where the section starts, for the Sections list to scroll to.
-      return Design ? <FigmaBand.Provider key={p.key || `${p.design}.${p.section}`} value={{ ...s, name: sectionName(s), heading: p.heading, siblings }}>
+      return Design ? <FigmaBand.Provider key={p.key || `${p.design}.${p.section}`} value={{ ...s, name: sectionName(s), heading: p.heading, siblings, restyle: rowRestyle(p), drop: copyButtons(p), grow: headerButtons(p), tight: !SPACING[p.design] && !['nav', 'footer', 'notes', 'hero'].includes(s.kind) && describeSection(p).role !== 'header',
+        heroCta: headerWantsButton(p) ? { id: p.key ? `${asset.id}~${p.key}` : asset.id, words: heroWords } : undefined }}>
         <div data-part={n} />
-        <Design asset={p.key ? { ...asset, id: `${asset.id}~${p.key}` } : asset} />
+        {/* A frame of its own in the Figma export, cut there into the email team's slices (slices.ts). */}
+        {/* A frame of its own in the Figma export, cut there into the email team's slices (slices.ts). */}
+        <div data-export-frame="" data-export-name={sectionName(s)}><BoardSpacing.Provider value={SPACING[p.design] ?? null}>
+          <Design asset={p.key ? { ...asset, id: `${asset.id}~${p.key}` } : asset} /></BoardSpacing.Provider></div>
       </FigmaBand.Provider> : null;
     })}
   </div></SiblingFit.Provider>;

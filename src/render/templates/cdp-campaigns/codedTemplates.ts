@@ -29,8 +29,8 @@ export const CODED: Record<string, CodedTemplate> = {
   'cplp-callout': { file: 'Cplp.tsx', root: a => `${cplpRoot(a)}/callout-${cplpIndex(a)}`, designs: [callout('image-right', 'Card Hero · image right'), callout('image-left', 'Card Hero · image left')] },
   'cplp-callout-mobile': { file: 'Cplp.tsx', root: a => `${cplpRoot(a)}/callout-${cplpIndex(a)}`, designs: [callout('image-top', 'Card Hero · mobile')] },
   'cplp-card': { file: 'Cplp.tsx', root: a => `${cplpRoot(a)}/card-${cplpIndex(a)}`, designs: [
-    { id: 'text', name: 'Category card · on Sandstone', containers: [C('label', 'button')] },
-    { id: 'photo', name: 'Category card · on a photo', containers: [C('background/photo', 'background-photo'), C('label', 'button')] }] },
+    // (Solid colours only -- the user, 2026-12-18: a CPLP tile is never on a photo.)
+    { id: 'text', name: 'CPLP tile · solid colour', containers: [C('label', 'button')] }] },
   'text-banner': { file: 'Banners.tsx', root: own, designs: [{ id: 'base', name: 'Text banner', containers: [C('headline', 'headline'), C('cta', 'button')] }] },
   'text-banner-mobile': { file: 'Banners.tsx', root: own, designs: [{ id: 'base', name: 'Text banner · mobile', containers: [C('headline', 'headline'), C('cta', 'button')] }] },
   gt: { file: 'Banners.tsx', root: own, designs: [{ id: 'base', name: 'GT banner', containers: [C('brand/0', 'logo'), C('headline', 'headline'), C('cta', 'button')] }] },

@@ -137,7 +137,7 @@ const KINDS: { re: RegExp; formats: string[]; name: string }[] = [
   { re: /^secondary\s+e-?mails?\b/i, formats: ['secondary-email'], name: 'Secondary email' },
   { re: /^(?:primary\s+|paid\s+dedicated\s+|dedicated\s+)?e-?mails?\b/i, formats: ['email-body'], name: 'Email' },
   { re: /^(?:cplp|brand\s+(?:landing\s+)?page|(?:campaign\s+)?landing\s+page)\b/i, formats: ['lp-desktop', 'lp-mobile'], name: 'CPLP' },
-  { re: /^plp\s+cards?\b/i, formats: ['plp-card-desktop', 'plp-card-mobile'], name: 'PLP Card' },
+  { re: /^plp\s+cards?\b/i, formats: ['plp-card-desktop', 'plp-card-mobile', 'plp-card-files'], name: 'PLP Card' },
   { re: /^paid\s+social\b/i, formats: ['paid-social-1x1', 'paid-social-4x5', 'paid-social-9x16'], name: 'Paid Social' },
   { re: /^(?:hp|home\s*page)\s+cards?\b/i, formats: ['hp-card', 'hp-card-4x3'], name: 'HP Card' },
   { re: /^brand\s+billboard\b/i, formats: ['brand-billboard'], name: 'Brand Billboard' },
@@ -285,7 +285,7 @@ export function readCdpBrief(text: string, title = ''): CdpBrief {
     // (Read without web addresses -- a link's "categoryPathId" asks for nothing -- or the form's own field label, "PLP Cards
     // Targeted to these categories".)
     const asked = text.replace(/https?:\/\/\S+/g, '').replace(/PLP\s+Cards?\s+Targeted\s+to\s+these\s+categor\w*/gi, '');
-    if (!noCards && /collection|categor|viz(?:ual)?\s+nav|cplp\s+cards?|tiles?/i.test(asked)) add('cplp-card', Math.min(8, nav.length || 3), 'CPLP: category cards');
+    if (!noCards && /collection|categor|viz(?:ual)?\s+nav|cplp\s+cards?|tiles?/i.test(asked)) add('cplp-card', Math.min(8, nav.length || 3), 'CPLP: tiles');
   }
 
   // Later lines win: the dated updates sit below the fields they correct.

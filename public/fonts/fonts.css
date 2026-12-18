@@ -76,3 +76,5 @@
 @font-face { font-family: "Aktiv Grotesk"; font-weight: 800; font-style: italic; font-display: block; src: url("/fonts/AktivGrotesk-XBoldItalic.otf"); }
 @font-face { font-family: "Aktiv Grotesk"; font-weight: 900; font-style: normal; font-display: block; src: url("/fonts/AktivGrotesk-Black.otf"); }
 @font-face { font-family: "Aktiv Grotesk"; font-weight: 900; font-style: italic; font-display: block; src: url("/fonts/AktivGrotesk-BlackItalic.otf"); }
+/* Dosis (OFL, Google Fonts; variable 200-800): the face of Instagram's link sticker on a story (Social.tsx). */
+@font-face { font-family: "Dosis"; font-weight: 200 800; font-style: normal; font-display: block; src: url("/fonts/Dosis.ttf"); }

@@ -40,7 +40,11 @@ import { applyGuide, campaignGuide, guideRoles, textKinds } from '../sheet/copyG
 import { RULES } from '../sheet/contracts';
 import type { Composition } from '../sheet/compose';
 import type { Campaign } from '../../server/campaign';
-import { cdpFill, carryDesignPictures, cdpTwins, unplacedLines } from '../sheet/cdpFill';
+import { cdpFill, carryDesignPictures, cdpTwins, unplacedLines, storyButton } from '../sheet/cdpFill';
+/** A story's link sticker words past this many characters, when the brief gives them, are shortened by Claude. */
+const STICKER_CHARS = 20;
+/** A PLP card's header and subhead, at most (Blake Hedges's PLP card spec: ~20 and ~41 a line, two lines). */
+const PLP_HEADER = 40, PLP_SUBHEAD = 82;
 import { socialNeeds, writtenSocialCopy } from '../sheet/socialCopy';
 import { logosForBrand, wordmarkLogos } from '../model/brandLogos';
 import { isCdpBrief, readCdpBrief, skusIn } from '../model/cdpBrief';
@@ -559,8 +563,20 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
     // A line Claude fitted that the fill has since written back as the brief's: fitted again.
     const back = (f: Fld) => { const x = fitOf(f); return !!x && !x.declined && !x.written && (sheet.edits.text[f.id] ?? f.text) === x.from && x.from !== x.text; };
     const key = (f: Fld) => `${f.id}@${a.variant}#${fitOf(f)?.tries ?? 0}#${sheet.edits.text[f.id] ?? f.text}`;
-    const want = fields.filter(f => fittable(f) && fits[f.id]?.status === 'wrap' && (!fitOf(f) || again(f) || back(f)) && !asking.current.has(key(f)))
-      .map(f => ({ f, v: sheet.edits.text[f.id] ?? f.text, second: again(f) }))
+    // A story's link sticker (the user, 2026-12-18): words the brief gives it past 20 characters (what "Shop All
+    // StretchDown" holds at full size) go to Claude for 20 or fewer, once; "Shop Now" and words typed by hand stand.
+    const sticker = a.format === 'paid-social-story' && sheet.content
+      ? storyButton(sheet.brief.text, sheet.content, sheet.assets.filter(x => x.format === 'paid-social-story').findIndex(x => x.id === a.id)) : undefined;
+    // A PLP card's header and subhead past Blake Hedges's spec (40 and 82 characters, two lines each; the user,
+    // 2026-12-18): the brief's words -- as the fill wrote them, untouched -- go to Claude for that many, once.
+    const plpMax = (f: Fld) => !/^plp-card-(desktop|mobile)$/.test(a.format) ? undefined
+      : f.id === `${a.id}/header` ? PLP_HEADER : f.id === `${a.id}/subhead` ? PLP_SUBHEAD : undefined;
+    const longPlp = (f: Fld) => { const m = plpMax(f), v = sheet.edits.text[f.id] ?? f.text, typed = sheet.edits.text[f.id];
+      return !!m && v.length > m && !fitOf(f) && (typed === undefined || typed === sheet.fillText?.[f.id]); };
+    const longSticker = (f: Fld) => (!!sticker && f.id === `${a.id}/cta` && sticker.length > STICKER_CHARS && !fitOf(f)
+      && (sheet.edits.text[f.id] ?? f.text) === sticker) || longPlp(f);
+    const want = fields.filter(f => ((fittable(f) && fits[f.id]?.status === 'wrap' && (!fitOf(f) || again(f) || back(f))) || longSticker(f)) && !asking.current.has(key(f)))
+      .map(f => ({ f, v: sheet.edits.text[f.id] ?? f.text, second: again(f), max: longPlp(f) ? plpMax(f) : longSticker(f) ? STICKER_CHARS : undefined }))
       .filter(({ v }) => v.trim() && !/[%$€£]|\b\d{1,2}\/\d{1,2}\b|\bcode\b|T&C|\bvalid\b|\boffer\b|\bterms\b/i.test(v))
       // (A line that is a product's name alone: never sent -- the name stays whole, the type steps down or wraps.)
       .filter(({ v }) => !nameCores.has(nameCore(v, sheet.content?.brand)));
@@ -569,7 +585,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
     const role = (f: Fld) => { const n = nameFor(f); return n === 'Button' ? 'button' : n === 'Title' ? 'title' : 'line'; };
     void fetch('/ai/fit', { method: 'POST', headers: { 'content-type': 'application/json' },
       // (The campaign's product names go with them: a fit never shortens one.)
-      body: JSON.stringify({ lines: want.map(({ f, v, second }) => ({ id: f.id, role: role(f), text: v, max: second ? Math.floor(fits[f.id].max * 0.85) : fits[f.id].max, brand: sheet.content?.brand,
+      body: JSON.stringify({ lines: want.map(({ f, v, second, max }) => ({ id: f.id, role: role(f), text: v, max: max ?? (second ? Math.floor(fits[f.id].max * 0.85) : fits[f.id].max), brand: sheet.content?.brand,
         names: [...new Set([...(sheet.layout?.campaign?.products ?? []).map(p => p.name), ...(sheet.content?.products ?? []).map(p => p.name)].filter((n): n is string => !!n))] })) }) })
       .then(r => r.json()).then((j: { lines?: { id: string; text: string; reworded: boolean }[] }) => setSheet(s => {
         if (!s || !j.lines?.length) return s;
@@ -822,6 +838,14 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
         {designs.length > 1 && <><h3>Design</h3>
           <select value={design} onChange={e => setDesign(e.target.value)}>
             {designs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select></>}
+        {/* A story frame's copy version (Social.tsx): where its headline and line sit. */}
+        {sheet.templateId === 'cdp_campaigns' && a.format === 'paid-social-story' && <><h3>Copy</h3>
+          <select value={a.copyAt ?? 'v1'} onChange={e => { const copyAt = e.target.value as 'v1' | 'v2' | 'v3';
+            setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(), assets: s.assets.map(x => x.id === a.id ? { ...x, copyAt } : x) })); }}>
+            <option value="v1">Headline and line at the top</option>
+            <option value="v2">Line only, at the top</option>
+            <option value="v3">Above the link sticker</option>
           </select></>}
         {format === 'email-body' && hasSections(sheet.templateId) && design && <><h3>Sections</h3>
           <Sections templateId={sheet.templateId} asset={a} brief={doc.sends[sendIndex]?.sections} content={sheet.content} design={design} setParts={setParts}

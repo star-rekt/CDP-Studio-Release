@@ -15,6 +15,8 @@
  *  opinion about any of those is a second renderer waiting to drift.
  */
 
+import { sliceEmail } from './slices';
+
 /** How a layer is drawn, besides its paint: its opacity (`fade`, the
  *  element's own, times any wrapper's up to its container), a layer blur and
  *  shadows -- each in Figma's terms. */
@@ -37,7 +39,10 @@ export type Layer = ({ parent?: number;
        *  and turn; `radius` its corners; `path` the outline when it isn't a
        *  rectangle (in `view` units); `stroke` an outline drawn over it. */
       x: number; y: number; width: number; height: number; radius?: number; rotation?: number;
-      path?: { path: string; view: [number, number] }; stroke?: string; strokeWidth?: number }
+      path?: { path: string; view: [number, number] }; stroke?: string; strokeWidth?: number;
+      /** An email's section (data-export-frame), cut into slices (slices.ts); a slice: a frame set to export as JPG (or
+       *  as PNG: a PLP card's logo file, data-export-slice). */
+      section?: true; slice?: true | 'PNG' }
   | { n: number; name: string; type: 'image'; src: string;
       /** The visible box: clip the image to this. */
       x: number; y: number; width: number; height: number; radius?: number; rotation?: number;
@@ -316,6 +321,9 @@ function effectsOf(cs: CSSStyleDeclaration, k: number): Pick<Look, 'blur' | 'sha
  *  `null` when it cuts nothing; `{}` for its plain (rounded) box. */
 function clipShapeOf(el: Element, cs: CSSStyleDeclaration, b: DOMRect):
     { path?: string; view?: [number, number]; stroke?: string; strokeWidth?: number } | null {
+  // An email's section: always a frame of its own, to be cut into the email team's slices (slices.ts). A file of its
+  // own (a PLP card's picture, its logos): a frame set to export.
+  if (el.hasAttribute('data-export-frame') || el.hasAttribute('data-export-slice')) return {};
   const named = SHAPES[el.getAttribute('data-clip') ?? ''];
   if (named) {
     const stroke = el.getAttribute('data-clip-stroke') ?? undefined;
@@ -467,7 +475,8 @@ export function toLayers(root: HTMLElement): { layers: Layer[]; fonts: string[] 
         x: r1(box.left - base.left), y: r1(box.top - base.top), width: r1(box.width), height: r1(box.height),
         radius: parseFloat(cs.borderTopLeftRadius) * k || undefined, rotation: spin || undefined,
         path: shape.path ? { path: shape.path, view: shape.view! } : undefined,
-        stroke: shape.stroke, strokeWidth: shape.strokeWidth });
+        stroke: shape.stroke, strokeWidth: shape.strokeWidth, ...(el.hasAttribute('data-export-frame') ? { section: true as const } : null),
+        ...(el.getAttribute('data-export-slice') === 'PNG' ? { slice: 'PNG' as const } : el.hasAttribute('data-export-slice') ? { slice: true as const } : null) });
       // Its own paint and contents are inside it: opacity and effects are
       // the container's now.
       parent = n; fade = 1; look = {}; passed.blur = undefined; passed.shadows = undefined; passed.blend = undefined;
@@ -665,8 +674,9 @@ export function toLayers(root: HTMLElement): { layers: Layer[]; fonts: string[] 
   // wholly outside it are not layers anyone wants to build -- the one that
   // straddles the edge stays, because that is the part you see.
   const W = base.width, H = base.height;
-  const inside = layers.filter(l => l.x < W && l.y < H
-                                 && l.x + l.width > 0 && l.y + l.height > 0);
+  // (An email's sections cut into the email team's slices: slices.ts.)
+  const inside = sliceEmail(layers.filter(l => l.x < W && l.y < H
+                                 && l.x + l.width > 0 && l.y + l.height > 0));
   const fonts = [...new Set(inside.flatMap(l => l.type === 'text'
     ? [`${l.font} ${l.weight}`, ...(l.runs ?? []).filter(r => r.weight).map(r => `${l.font} ${r.weight}`)] : []))].sort();
   // Numbered again from 1, and each `parent` follows its clip's new number

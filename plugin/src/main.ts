@@ -141,6 +141,9 @@ function makeNode(l: Layer, images: Record<string, string>, vectors: Record<stri
     f.resize(Math.max(1, l.width), Math.max(1, l.height));
     f.fills = [];
     f.clipsContent = true;
+    // An email's slice (the studio's slices.ts): one image of the email team's, set to export as JPG at 1x -- a PLP
+    // card's logo file as PNG.
+    if (l.slice) f.exportSettings = [{ format: l.slice === 'PNG' ? 'PNG' : 'JPG', constraint: { type: 'SCALE', value: 1 } }];
     if (l.radius) f.cornerRadius = Math.min(l.radius, Math.min(l.width, l.height) / 2);
     if (l.path) {
       const mask = cutout(l.path, l.width, l.height, '#000000');

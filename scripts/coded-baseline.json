@@ -954,29 +954,6 @@
     "label/button runs into label"
    ]
   },
-  "cplp-card:photo": {
-   "boxes": {
-    "label/button": [
-     342,
-     182.40625,
-     756,
-     115.1875
-    ],
-    "label": [
-     342,
-     181.80625,
-     756,
-     115.20000000000002
-    ]
-   },
-   "grow": {
-    "1.5x": [],
-    "2x": []
-   },
-   "pairs": [
-    "label/button runs into label"
-   ]
-  },
   "text-banner:base": {
    "boxes": {
     "headline": [

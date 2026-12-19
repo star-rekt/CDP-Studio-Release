@@ -15,7 +15,7 @@ const NAMES: Record<string, string> = {
   // the brand billboard, the callouts and the tiles (New Arrivals, Shop All -- solid colours).
   'lp-desktop': 'LP desktop', 'lp-mobile': 'LP mobile', 'brand-billboard': 'Brand billboard', 'cplp-callout': 'CPLP callout',
   'cplp-callout-mobile': 'CPLP callout · mobile', 'cplp-card': 'CPLP tile',
-  'plp-card-desktop': 'PLP card desktop', 'plp-card-mobile': 'PLP card mobile', 'plp-card-files': 'PLP card files',
+  'plp-card-desktop': 'PLP card desktop', 'plp-card-mobile': 'PLP card mobile', 'plp-card-files': 'PLP card files', 'pdp-a-plus': 'PDP A+',
 };
 export const ORDER = ['hero-desktop', 'email-body', 'email-hero', 'paid-social-1x1', 'paid-social-4x5', 'paid-social-9x16'];
 export const nameOf = (f: string) => NAMES[f] ?? f.replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());

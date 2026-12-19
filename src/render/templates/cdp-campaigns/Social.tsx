@@ -15,18 +15,18 @@
  *  fractions of that safe area, so one layout reads at every size.
  *
  *  Starting pictures are the boards' own (Picture, Rossignol, Cardiff). */
-import { useContext, useEffect, useState, type CSSProperties } from 'react';
+import { useContext, useEffect, useLayoutEffect, useState, type CSSProperties } from 'react';
 import type { SheetAsset } from '../../../sheet/types';
 import { Picture } from '../../../edit/Picture';
 import { PlaceLens } from '../../../edit/placeLens';
 import { Editable, Ground, pick } from '../../../edit/Editable';
 import { Media, mediaSrc } from '../../../edit/Media';
-import { Ctx, useEdits } from '../../../edit/store';
+import { Ctx, moveOf, sizeOf, useEdits } from '../../../edit/store';
 import { FeedCtx } from '../../../edit/feed';
 import { ZONE_LIST, photoFor } from '../../../model/compose';
 import { find } from '../../../model/media';
 import { measureAndFit } from '../../../model/textContracts';
-import { CdpMove, useFitColumn } from './Background';
+import { CdpMove, Remeasure, useFitColumn } from './Background';
 import { SOCIAL_LAYOUTS } from './socialLayouts';
 import { PAID_SIZES, paidRoot } from './cplpIds';
 
@@ -108,35 +108,64 @@ export const at = (b: Box): CSSProperties => ({ position: 'absolute', left: b.le
  *  it follows the email's button alone in its row (FigmaLayers `soleButton`; the user, 2026-12-18): it grows round its
  *  words at the design's size, up to two-thirds of the frame's width, centred where the design puts it; past that the words are fitted
  *  (`measureAndFit`, as the email's label). Short words keep the design's 469 px card. A sticker saved with the old 🔗 in its words
- *  shows them without it -- the mark is drawn now. */
+ *  shows them without it -- the mark is drawn now. Its card and mark take no clicks, so the button's hit box under them (CdpMove)
+ *  selects and drags it; only its words are pressed on, to edit them. */
 function Sticker({ id, b, k, frame, cta }: { id: string; b: Box; k: number; frame: number; cta: string }) {
   const api = useEdits(), saved = api.edits.text[`${id}/cta`];
   const shown = (saved ?? cta).replace(/^🔗\s*/, '').toUpperCase();
   const pad = 147 * k, size0 = 62 * k, room = Math.round(frame * 2 / 3) - pad;
   // (Its width at the design's size and its fitted size, measured once the face has loaded: the card is sized from them.)
-  const [m, setM] = useState({ w: 0, size: size0 });
+  const [m, setM] = useState({ w: 0, size: size0, lines: 1 });
   useEffect(() => {
     let live = true; const font = `500 ${size0}px Dosis`;
     void document.fonts.load(font, shown).catch(() => []).then(() => { if (!live) return;
       const c = document.createElement('canvas').getContext('2d'); if (!c) return;
       c.font = font;
-      setM({ w: c.measureText(shown).width - 1.1 * k * shown.length,
-        size: measureAndFit(shown, { family: DOSIS, weight: 500 }, { widthBudget: room * 0.97, fontMax: size0, fontMin: Math.round(size0 * 0.4) }) }); });
+      const size = measureAndFit(shown, { family: DOSIS, weight: 500 }, { widthBudget: room * 0.97, fontMax: size0, fontMin: Math.round(size0 * 0.4) });
+      // (Words too long even at the smallest size wrap inside the card, which grows by a line each time: how many lines, counted
+      // greedily at that size -- a word longer than the line counts as the lines it fills.)
+      const wide = (t: string) => (c.measureText(t).width - 1.1 * k * t.length) * size / size0, total = wide(shown);
+      let lines = 1;
+      if (total > room * 0.97) {
+        lines = 0; let row = '';
+        for (const word of shown.split(/\s+/)) {
+          const next = row ? `${row} ${word}` : word;
+          if (row && wide(next) > room * 0.97) { lines += Math.ceil(wide(row) / (room * 0.97)); row = word; } else row = next;
+        }
+        lines += Math.max(1, Math.ceil(wide(row) / (room * 0.97)));
+      }
+      setM({ w: c.measureText(shown).width - 1.1 * k * shown.length, size, lines }); });
     return () => { live = false; };
   }, [shown, k, size0, room]);
   const scale = m.size / size0;
   const width = Math.max(b.width, Math.min(room, m.w * scale) + pad), left = b.left + (b.width - width) / 2;
-  const text = <Editable id={`${id}/cta`} fit={{ key: 'social.cta', budget: room, designSize: size0, minSize: Math.round(size0 * 0.4), font: { family: DOSIS, weight: 500 } }}
+  // (Wrapped words: the card grows upward, its foot where the design puts it.)
+  const grow = (m.lines - 1) * m.size * 78 / 62, top = b.top - grow, height = b.height + grow;
+  // (It grows once the face has loaded: the button's hit box is measured again.)
+  const remeasure = useContext(Remeasure);
+  useLayoutEffect(remeasure, [remeasure, width, left, height]);
+  const text = <Editable id={`${id}/cta`} still fit={{ key: 'social.cta', budget: room, designSize: size0, minSize: Math.round(size0 * 0.4), font: { family: DOSIS, weight: 500 } }}
     style={{ fontFamily: DOSIS, fontWeight: 500, fontSize: m.size, lineHeight: 78 / 62, color: '#000000', letterSpacing: `${-1.1 * k * scale}px`,
-      textTransform: 'uppercase', whiteSpace: 'nowrap', margin: 0 }}>{cta}</Editable>;
+      textTransform: 'uppercase', whiteSpace: m.lines > 1 ? 'normal' : 'nowrap', overflowWrap: 'anywhere', textAlign: 'center', margin: 0, pointerEvents: 'auto' }}>{cta}</Editable>;
   return <>
-    <div style={{ ...at({ ...b, left, width }), borderRadius: 17.8 * k, background: WHITE }} />
-    <img src={LINK_MARK} alt="" style={{ ...at({ left: left + 39 * k, top: b.top + 24 * k, width: 53 * k, height: 53 * k }), pointerEvents: 'none' }} />
-    <div style={{ ...at({ left: left + 108 * k, top: b.top, width: width - 147 * k, height: b.height }), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ ...at({ ...b, top, height, left, width }), borderRadius: 17.8 * k, background: WHITE, pointerEvents: 'none' }} />
+    <img src={LINK_MARK} alt="" style={{ ...at({ left: left + 39 * k, top: m.lines > 1 ? top + (height - 53 * k) / 2 : b.top + 24 * k, width: 53 * k, height: 53 * k }), pointerEvents: 'none' }} />
+    <div style={{ ...at({ left: left + 108 * k, top, width: width - 147 * k, height }), display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
       {saved?.startsWith('🔗') ? <Ctx.Provider value={{ ...api, edits: { ...api.edits, text: { ...api.edits.text, [`${id}/cta`]: saved.replace(/^🔗\s*/, '') } } }}>
         {text}</Ctx.Provider> : text}
     </div>
   </>;
+}
+
+/** A deleted button's placeholder (editor only): a dashed box where the button was -- its stored move and size applied, read
+ *  through the place lens, so a paid size's own move shows -- to select and restore it. */
+function DeletedButton({ id, b, k, story }: { id: string; b: Box; k: number; story: boolean }) {
+  const api = useEdits(), mv = moveOf(api.edits, id), sc = sizeOf(api.edits, id);
+  return <span data-id={id} title="Button deleted · click to restore from the editor" onClick={e => { e.stopPropagation(); pick(api, id, e); }}
+    style={{ ...at(b), display: 'grid', placeItems: 'center', boxSizing: 'border-box', border: `${Math.max(2, 3 * k)}px dashed #F14222`,
+      outline: api.selected === id ? '2px solid #3b82f6' : undefined, borderRadius: story ? 17.8 * k : 6 * k,
+      background: '#ffffffa8', color: '#88382a', font: `${28 * k}px "Sofia Pro", sans-serif`, cursor: 'pointer', pointerEvents: 'auto',
+      transform: `translate(${mv.dx}px, ${mv.dy}px)${sc !== 1 ? ` scale(${sc})` : ''}` }}>Button deleted</span>;
 }
 
 export function CdpSocial({ asset, design }: { asset: SheetAsset; design?: string }) {
@@ -185,10 +214,7 @@ export function CdpSocial({ asset, design }: { asset: SheetAsset; design?: strin
   const ver = story && tall ? (asset.copyAt ?? 'v1') : undefined, ky = H / 1920;
   const sticker: Box = { left: 305 * k, top: 1606 * ky, width: 469 * k, height: 100 * ky };
   const button = (given: Box, b = ver ? sticker : given) => api.edits.off?.[ctaId] ? api.mode === 'edit'
-    ? <span data-id={ctaId} title="Button deleted · click to restore from the editor" onClick={e => { e.stopPropagation(); pick(api, ctaId, e); }}
-      style={{ ...at(b), display: 'grid', placeItems: 'center', boxSizing: 'border-box', border: `${Math.max(2, 3 * k)}px dashed #F14222`,
-        outline: api.selected === ctaId ? '2px solid #3b82f6' : undefined, borderRadius: story ? 17.8 * k : 6 * k,
-        background: '#ffffffa8', color: '#88382a', font: `${28 * k}px "Sofia Pro", sans-serif`, cursor: 'pointer', pointerEvents: 'auto' }}>Button deleted</span>
+    ? <DeletedButton id={ctaId} b={b} k={k} story={story} />
     : null
     : story ? <CdpMove id={ctaId}><Sticker id={id} b={b} k={k} frame={W} cta={cta} /></CdpMove>
     : <CdpMove id={ctaId}>
@@ -196,7 +222,7 @@ export function CdpSocial({ asset, design }: { asset: SheetAsset; design?: strin
       boxShadow: '0 2px 10px rgba(0,0,0,.18)' }} />
     {/* Its words measured against the pill itself (one line, its own font, room for its letter spacing): a button holds
         a few words, not a sentence. */}
-    <Editable id={`${id}/cta`} fit={{ key: 'social.cta', budget: b.width * 0.84 / 1.04, designSize: 44 * k * (short ? 0.82 : 1),
+    <Editable id={`${id}/cta`} still fit={{ key: 'social.cta', budget: b.width * 0.84 / 1.04, designSize: 44 * k * (short ? 0.82 : 1),
       minSize: 44 * k * (short ? 0.82 : 1) * 0.9, font: { family: condensed, weight: 600 } }}
       style={{ ...at(b), display: 'flex', alignItems: 'center', justifyContent: 'center',
       ...type(44, condensed, 600, { color: light ? WHITE : INK, textShadow: undefined, letterSpacing: '0.04em',

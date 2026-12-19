@@ -66,15 +66,15 @@ function firstJson(text) {
   const body2 = fenced ? fenced[1] : text;
   const start = body2.indexOf("{");
   if (start < 0) return null;
-  let depth = 0, inStr = false, esc = false;
+  let depth = 0, inStr = false, esc2 = false;
   for (let i2 = start; i2 < body2.length; i2++) {
     const c = body2[i2];
-    if (esc) {
-      esc = false;
+    if (esc2) {
+      esc2 = false;
       continue;
     }
     if (inStr) {
-      if (c === "\\") esc = true;
+      if (c === "\\") esc2 = true;
       else if (c === '"') inStr = false;
       continue;
     }
@@ -583,12 +583,13 @@ var watchExit = () => {
       process.exit(128 + { SIGINT: 2, SIGTERM: 15, SIGHUP: 1 }[sig]);
     });
 };
-async function openPage(url, w, h) {
+async function openPage(url, w, h, early = false, keep) {
   const bin = chrome();
   if (!bin) throw new Error("no Chrome on this machine");
   const until = Date.now() + 4e4;
-  const profile = join6(tmpdir4(), `sac-shot-${process.pid}-${Math.random().toString(36).slice(2)}`);
-  rmSync(profile, { recursive: true, force: true });
+  const profile = keep ?? join6(tmpdir4(), `sac-shot-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  if (!keep) rmSync(profile, { recursive: true, force: true });
+  else rmSync(join6(profile, "DevToolsActivePort"), { force: true });
   const p = spawn2(bin, [
     "--headless=new",
     "--disable-gpu",
@@ -619,7 +620,7 @@ async function openPage(url, w, h) {
     cdp?.close();
     p.kill("SIGKILL");
     try {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      if (!keep) rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     } catch {
     }
   };
@@ -639,7 +640,7 @@ async function openPage(url, w, h) {
         mobile: false
       }
     );
-    const loaded = live.once("Page.loadEventFired", 2e4);
+    const loaded = live.once(early ? "Page.domContentEventFired" : "Page.loadEventFired", 2e4);
     await live.send("Page.navigate", { url });
     await loaded;
     return {
@@ -662,6 +663,9 @@ async function openPage(url, w, h) {
         }), o.ms ?? 3e4, o.what ?? "Chrome did not return an image");
         if (!shot?.data) throw new PageError("Chrome returned no image");
         return Buffer.from(shot.data, "base64");
+      },
+      async resize(w2, h2) {
+        await live.send("Emulation.setDeviceMetricsOverride", { width: Math.round(w2), height: Math.max(600, Math.min(Math.round(h2), 2e3)), deviceScaleFactor: 1, mobile: false });
       },
       stderr: () => stderr,
       close: close2
@@ -1084,20 +1088,95 @@ import { join as join9 } from "node:path";
 var sharpOf = () => createRequire(join9(process.env.SAC_STUDIO_NATIVE ?? join9(ROOT, "node_modules"), "noop.js"))("sharp");
 var INK = "#121212";
 var PAPER = "#FFFFFF";
+var KEPT = [];
+var waiting = [];
+var LIMIT = 4;
+var opening = 0;
+async function lease(origin, session, asset) {
+  for (; ; ) {
+    const free = KEPT.find((k) => !k.busy);
+    if (free) {
+      free.busy = true;
+      clearTimeout(free.idle);
+      if (free.origin !== origin) {
+        await free.page.close().catch(() => {
+        });
+        KEPT.splice(KEPT.indexOf(free), 1);
+        continue;
+      }
+      try {
+        await free.page.resize(asset.size[0], Math.min(asset.size[1] || 1e3, 1400));
+        await free.page.eval(`window.__shotAgain(${JSON.stringify(asset.id)}, ${JSON.stringify(session)})`, { ms: 15e3 });
+        return free;
+      } catch {
+        await free.page.close().catch(() => {
+        });
+        KEPT.splice(KEPT.indexOf(free), 1);
+        continue;
+      }
+    }
+    if (KEPT.length + opening < LIMIT) {
+      opening++;
+      try {
+        const page = await openPage(
+          `${origin}/?shot=${encodeURIComponent(asset.id)}&s=${encodeURIComponent(session)}`,
+          asset.size[0],
+          Math.min(asset.size[1] || 1e3, 1400),
+          true
+        );
+        const k = { origin, page, busy: true };
+        KEPT.push(k);
+        return k;
+      } finally {
+        opening--;
+      }
+    }
+    await new Promise((r) => waiting.push(r));
+  }
+}
+function release(k, broken) {
+  if (broken) {
+    void k.page.close().catch(() => {
+    });
+    KEPT.splice(KEPT.indexOf(k), 1);
+  } else {
+    k.busy = false;
+    k.idle = setTimeout(() => {
+      if (!k.busy) {
+        void k.page.close().catch(() => {
+        });
+        KEPT.splice(KEPT.indexOf(k), 1);
+      }
+    }, 6e4);
+  }
+  waiting.shift()?.();
+}
 var READ = (skip) => `(() => {
   const sheet = document.querySelector('.sheet'); if (!sheet) return null; const s = sheet.getBoundingClientRect();
-  const skip = new Set(${JSON.stringify(skip)}), out = [];
+  const skips = ${JSON.stringify(skip)}, out = [];
   for (const e of sheet.querySelectorAll('.ed[data-id]')) {
-    if (skip.has(e.dataset.id) || !e.innerText.trim()) continue;
+    // (A skipped line is the field itself or one of its words: field/0, field/1.)
+    if (skips.some(k => e.dataset.id === k || e.dataset.id.startsWith(k + '/')) || !e.innerText.trim()) continue;
     const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || +cs.opacity === 0) continue;
-    const g = document.createRange(); g.selectNodeContents(e);
-    const rects = [...g.getClientRects()].filter(r => r.width > 1 && r.height > 1).map(r => [r.left - s.left, r.top - s.top, r.width, r.height]);
-    if (rects.length) out.push({ id: e.dataset.id, color: (cs.color.match(/[\\d.]+/g) || []).map(Number), size: parseFloat(cs.fontSize),
-      weight: +cs.fontWeight || 400, shadow: cs.textShadow !== 'none', rects });
+    // (The boxes of its words' own lines, text node by text node: not a wrapper's box, which is wider than the glyphs.)
+    const rects = [], w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) { if (!n.textContent.trim()) continue; const g = document.createRange(); g.selectNodeContents(n);
+      for (const r of g.getClientRects()) if (r.width > 1 && r.height > 1) rects.push([r.left - s.left, r.top - s.top, r.width, r.height]); }
+    const eb = e.getBoundingClientRect();
+    if (rects.length) out.push({ id: e.dataset.id, box: [eb.left - s.left, eb.top - s.top, eb.width, eb.height], color: (cs.color.match(/[\\d.]+/g) || []).map(Number), size: parseFloat(cs.fontSize),
+      weight: +cs.fontWeight || 400, shadow: cs.textShadow !== 'none', rects,
+      panel: (() => { const n = cs.backgroundColor.match(/[\\d.]+/g); return !!n && (n.length < 4 || +n[3] > 0.02); })() || cs.backgroundImage !== 'none' });
   }
   return { w: s.width, h: s.height, lines: out };
 })()`;
-var HIDE = `(() => { const st = document.createElement('style'); st.textContent =
+var BACKDROPS = `(async () => {
+  const urls = new Set();
+  for (const e of document.querySelectorAll('.sheet, .sheet *')) for (const m of getComputedStyle(e).backgroundImage.matchAll(/url\\(["']?([^"')]+)["']?\\)/g)) urls.add(m[1]);
+  await Promise.all([...urls].map(u => new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = u; })));
+  await Promise.all([...document.images].map(i => i.complete ? null : i.decode().catch(() => null)));
+  await document.fonts.ready; await new Promise(r => setTimeout(r, 200)); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+})()`;
+var HIDE = `(() => { const st = document.createElement('style'); st.setAttribute('data-contrast', ''); st.textContent =
   '.sheet .ed, .sheet .ed * { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; }';
   document.head.appendChild(st); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); })()`;
 var lin = (v) => {
@@ -1108,11 +1187,12 @@ var lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
 var ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 var INK_L = lum([18, 18, 18]);
 var PAPER_L = 1;
-function behind(px, W, H, boxes) {
-  const ls = [];
-  for (const [x2, y, w, h] of boxes) {
+var stepOf = (boxes) => Math.max(1, Math.round(Math.sqrt(boxes.reduce((s, [, , w, h]) => s + Math.max(0, w - 2) * Math.max(0, h - 2), 0) / 4e3)));
+function behind(px, W, H, boxes, y0s = 0) {
+  const ls = [], step = stepOf(boxes);
+  for (const [x2, y0box, w, h] of boxes) {
+    const y = y0box - y0s;
     const x0 = Math.max(0, Math.round(x2 + 1)), y0 = Math.max(0, Math.round(y + 1)), x1 = Math.min(W, Math.round(x2 + w - 1)), y1 = Math.min(H, Math.round(y + h - 1));
-    const step = Math.max(1, Math.round(Math.sqrt((x1 - x0) * (y1 - y0) / 4e3)));
     for (let j = y0; j < y1; j += step) for (let i2 = x0; i2 < x1; i2 += step) {
       const k = (j * W + i2) * 4;
       ls.push(lum([px[k], px[k + 1], px[k + 2]]));
@@ -1120,35 +1200,141 @@ function behind(px, W, H, boxes) {
   }
   return ls;
 }
+function behindRgb(px, W, H, boxes, y0s = 0) {
+  const out = [], step = stepOf(boxes);
+  for (const [x2, y0box, w, h] of boxes) {
+    const y = y0box - y0s;
+    const x0 = Math.max(0, Math.round(x2 + 1)), y0 = Math.max(0, Math.round(y + 1)), x1 = Math.min(W, Math.round(x2 + w - 1)), y1 = Math.min(H, Math.round(y + h - 1));
+    for (let j = y0; j < y1; j += step) for (let i2 = x0; i2 < x1; i2 += step) {
+      const k = (j * W + i2) * 4;
+      out.push([px[k], px[k + 1], px[k + 2]]);
+    }
+  }
+  return out;
+}
+var p10 = (l, ls) => {
+  const r = ls.map((b) => ratio(l, b)).sort((a, b) => a - b);
+  return r[Math.floor(r.length * 0.1)] ?? 0;
+};
+function scrimOptions(rgb, bar) {
+  const out = {};
+  for (const [color, tl, c] of [["#000000", PAPER_L, 0], ["#FFFFFF", INK_L, 255]]) {
+    out[color] = null;
+    for (let a = 0; a <= 0.9001; a += 0.05) {
+      const ls = rgb.map((p) => lum(p.map((v) => v * (1 - a) + c * a)));
+      if (share(tl, ls, bar) >= 0.95) {
+        out[color] = Math.round(a * 100) / 100;
+        break;
+      }
+    }
+  }
+  return out;
+}
 var share = (l, ls, bar) => ls.filter((b) => ratio(l, b) >= bar).length / ls.length;
-async function contrastOf(origin, session, asset, skip) {
-  const page = await openPage(
-    `${origin}/?shot=${encodeURIComponent(asset.id)}&s=${encodeURIComponent(session)}`,
-    asset.size[0],
-    Math.min(asset.size[1] || 1e3, 1400)
-  );
+async function contrastOf(origin, session, asset, skip, madeBg = []) {
+  const T0 = Date.now(), tick = (m) => {
+    if (process.env.SAC_CONTRAST_LOG) console.error("contrast", asset.id, m, Date.now() - T0, "ms");
+  };
+  const kept = await lease(origin, session, asset), page = kept.page;
+  let broken = true;
   try {
+    tick("opened");
     const st = await page.eval(SETTLED, { ms: 24e4, what: `${asset.id} never finished drawing` });
     if (st?.failed) throw new Error(st.failed);
+    tick("settled");
+    await page.eval(BACKDROPS, { ms: 6e4 });
+    tick("backdrops");
+    if (madeBg.length) await page.eval(`(() => { const st = document.createElement('style'); st.setAttribute('data-contrast', ''); st.textContent =
+      ${JSON.stringify(madeBg.map((id) => `[data-id="${id.replace(/"/g, '\\"')}"]`).join(",") + "{ background: none !important; box-shadow: none !important; }")}; document.head.appendChild(st);
+      return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); })()`);
     const got = await page.eval(READ(skip), { ms: 3e4 });
     if (!got) throw new Error("nothing drawn");
-    await page.eval(HIDE);
     const W = Math.round(got.w), H = Math.round(got.h);
-    const png = await page.screenshot({ clip: { x: 0, y: 0, width: W, height: H, scale: 1 }, ms: 6e4 });
-    const { data: px, info } = await sharpOf()(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const out = {};
-    for (const t of got.lines) {
-      const ls = behind(px, info.width, info.height, t.rects);
-      if (!ls.length) continue;
-      const bar = t.size >= 24 || t.size >= 18.66 && t.weight >= 700 ? 3 : 4.5;
-      const now = share(lum(t.color), ls, bar), onInk = share(INK_L, ls, bar), onPaper = share(PAPER_L, ls, bar);
-      const to = onPaper > onInk ? PAPER : INK, then = Math.max(onInk, onPaper);
-      const v = { switch: now < (t.shadow ? 0.5 : 0.9) && then >= 0.9, to };
-      out[t.id] = out[t.id] && !out[t.id].switch ? out[t.id] : v;
+    const top = (l) => Math.max(0, Math.floor(Math.min(...l.rects.map((r) => r[1])) - 2));
+    const foot = (l) => Math.min(H, Math.ceil(Math.max(...l.rects.map((r) => r[1] + r[3])) + 2));
+    const lines = got.lines.filter((l) => top(l) < foot(l));
+    const spans = lines.map((l) => [top(l), foot(l)]).sort((a, b) => a[0] - b[0]);
+    const bands = [];
+    for (const sp of spans) {
+      const last = bands[bands.length - 1];
+      if (last && sp[0] <= last[1] + 60) last[1] = Math.max(last[1], sp[1]);
+      else bands.push([...sp]);
     }
+    tick("read");
+    await page.eval(HIDE);
+    const lag = () => new Promise((r) => setTimeout(r, 350));
+    const drawAll = async () => {
+      const got2 = [];
+      for (const [y0, y1] of bands) {
+        const png = await page.screenshot({ clip: { x: 0, y: y0, width: W, height: Math.max(2, y1 - y0), scale: 1 }, ms: 6e4 });
+        const r = await sharpOf()(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        got2.push({ y0, data: r.data, width: r.info.width, height: r.info.height });
+      }
+      return got2;
+    };
+    let shots = bands.length ? await drawAll() : [], steady = !bands.length;
+    for (let i2 = 0; i2 < 8 && !steady; i2++) {
+      await lag();
+      const next = await drawAll();
+      steady = next.every((b, j) => {
+        let diff = 0, n = 0;
+        const a = shots[j].data;
+        for (let k = 0; k < a.length; k += 28) {
+          n++;
+          if (Math.abs(a[k] - b.data[k]) + Math.abs(a[k + 1] - b.data[k + 1]) + Math.abs(a[k + 2] - b.data[k + 2]) > 48) diff++;
+        }
+        return diff / n < 2e-3;
+      });
+      shots = next;
+    }
+    tick("steady");
+    if (!steady) throw new Error("the picture kept changing");
+    const bandOf = (l) => shots[bands.findIndex(([y0, y1]) => top(l) >= y0 && top(l) <= y1)];
+    const out = {};
+    const hex2 = (c) => "#" + c.slice(0, 3).map((n) => Math.round(n).toString(16).padStart(2, "0")).join("").toUpperCase();
+    const cands = /* @__PURE__ */ new Map();
+    for (const t of lines) if (t.color[3] === void 0 || t.color[3] >= 0.99) cands.set(hex2(t.color), lum(t.color));
+    cands.set(INK, INK_L).set(PAPER, PAPER_L);
+    for (const t of lines) {
+      const bd = bandOf(t), ls = behind(bd.data, bd.width, bd.height, t.rects, bd.y0);
+      if (!ls.length) continue;
+      const bar = t.size >= 40 || t.size >= 24 && t.weight >= 700 ? 3 : 4.5;
+      const now = share(lum(t.color), ls, bar);
+      let to = "", then = 0;
+      for (const [c, l] of cands) {
+        const h = share(l, ls, bar);
+        if (h > then + 1e-9) {
+          then = h;
+          to = c;
+        }
+      }
+      const holds = now >= 0.9;
+      const better = then >= 0.9 || then >= now + 0.1 && p10(cands.get(to) ?? 0, ls) > p10(lum(t.color), ls);
+      const v = { switch: !holds && better, to, ...!holds && then < 0.9 ? { stuck: true } : {}, held: Math.round(Math.max(now, then) * 100) / 100 };
+      const opts = t.panel ? null : scrimOptions(behindRgb(bd.data, bd.width, bd.height, t.rects, bd.y0), bar);
+      if (opts) v.options = opts;
+      const reach = Math.max(
+        0,
+        t.box[0] - Math.min(...t.rects.map((r) => r[0])),
+        t.box[1] - Math.min(...t.rects.map((r) => r[1])),
+        Math.max(...t.rects.map((r) => r[0] + r[2])) - (t.box[0] + t.box[2]),
+        Math.max(...t.rects.map((r) => r[1] + r[3])) - (t.box[1] + t.box[3])
+      );
+      v.pad = Math.ceil(reach) + 8;
+      if (!holds && then < 0.9 && opts) {
+        const bk = opts["#000000"], wh = opts["#FFFFFF"], useBlack = bk !== null && (wh === null || bk <= wh), alpha = useBlack ? bk : wh;
+        if (alpha !== null) {
+          Object.assign(v, { switch: true, to: useBlack ? PAPER : INK, scrim: { color: useBlack ? "#000000" : "#FFFFFF", alpha: Math.max(alpha, 0.05) } });
+          delete v.stuck;
+        }
+      } else if (holds && madeBg.includes(t.id)) v.unscrim = true;
+      out[t.id] = out[t.id]?.switch ? out[t.id] : v;
+    }
+    tick("done");
+    broken = false;
     return out;
   } finally {
-    await page.close();
+    release(kept, broken);
   }
 }
 
@@ -4007,6 +4193,87 @@ import { createHash as createHash7 } from "node:crypto";
 import { mkdir as mkdir12, readFile as readFile15, writeFile as writeFile12, access } from "node:fs/promises";
 import { join as join26 } from "node:path";
 import { createRequire as createRequire5 } from "node:module";
+
+// src/model/productName.ts
+var SOURCE = /\s*\((?:brief|[^()]*\btitle|[^()]*\.(?:com|net|org|co)\b[^()]*|backcountry|site|web|page|catalogue|catalog)\)\s*$/i;
+var unquote = (s) => s.trim().replace(/^(['"‘“])(.*)(['"’”])$/, "$2").trim();
+function cleanProductName(raw) {
+  if (!raw) return raw;
+  const parts2 = raw.split(/\s*;\s*/).filter(Boolean);
+  const tagged = parts2.some((p) => SOURCE.test(p));
+  if (parts2.length < 2 && !tagged) return raw;
+  const mine = parts2.find((p) => /\(\s*brief\s*\)\s*$/i.test(p)) ?? parts2[0];
+  const name = unquote(mine.replace(SOURCE, ""));
+  return name || raw;
+}
+var genderOf = (g) => !g ? void 0 : /^women/i.test(g.trim()) ? "Women's" : /^men/i.test(g.trim()) ? "Men's" : void 0;
+var esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var sentenceOfCaps = (s) => new RegExp("\\p{L}", "u").test(s) && s === s.toUpperCase() ? s.toLowerCase().replace(new RegExp("(^|[\\s\\-/(])(\\p{L})", "gu"), (_, a, b) => a + b.toUpperCase()) : s;
+function productTitles(items, brand = "") {
+  const parts2 = items.map((it) => {
+    let n = (it.name ?? "").trim(), g;
+    if (!n) return void 0;
+    n = n.replace(/\s*[-–—|,]\s*(men'?s|women'?s|mens|womens)\s*$/i, (m, w) => {
+      g = genderOf(w);
+      return "";
+    });
+    n = n.replace(/^(men'?s|women'?s)\s+/i, (m, w) => {
+      g = genderOf(w) ?? g;
+      return "";
+    });
+    n = n.replace(/\s+(?:W|WMNS|Women'?s|Womens)\s+(?=\S)/, () => {
+      g = "Women's";
+      return " ";
+    }).replace(/\s+(?:W|WMNS)$/, () => {
+      g = "Women's";
+      return "";
+    });
+    return { n: n.trim(), g, rec: genderOf(it.gender) };
+  });
+  const live = parts2.filter((p) => !!p);
+  const year = /\s*(?:[-–—]\s*|\(\s*)(?:19|20)\d\d\s*\)?\s*$/;
+  const dropYear = !live.every((p) => year.test(p.n)), b = brand.trim();
+  const brandRe = b ? new RegExp(`^${esc(b)}\\s+`, "i") : void 0;
+  const dropBrand = !!brandRe && !live.every((p) => brandRe.test(p.n));
+  const bases = live.map((p) => {
+    let n = p.n;
+    if (dropYear) n = n.replace(year, "");
+    if (dropBrand) n = n.replace(brandRe, "");
+    return sentenceOfCaps(n.trim());
+  });
+  const key = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const dup = (i2) => bases.some((o, j) => j !== i2 && key(o) === key(bases[i2]));
+  let at = 0;
+  return parts2.map((p) => {
+    if (!p) return void 0;
+    const i2 = at++, g = p.g ?? (dup(i2) ? p.rec : void 0);
+    return g ? `${bases[i2]} - ${g}` : bases[i2];
+  });
+}
+function cleanResearchLine(raw) {
+  if (typeof raw !== "string") return raw;
+  let s = raw.trim(), was = "";
+  while (s !== was) {
+    was = s;
+    s = s.replace(SOURCE, "").trim();
+  }
+  const bare = unquote(s);
+  return bare !== raw.trim() ? bare : raw;
+}
+function cleanCampaignNames(c) {
+  if (!c?.products?.length) return c;
+  const named = c.products.map((p) => ({ ...p, name: cleanProductName(p.name) }));
+  const titles = productTitles(named, String(c.brand?.name ?? ""));
+  const next = c.products.map((p, i2) => ({
+    ...p,
+    name: titles[i2] ?? p.name,
+    ...p.line !== void 0 ? { line: cleanResearchLine(p.line) } : {},
+    ...p.callout !== void 0 ? { callout: cleanResearchLine(p.callout) } : {}
+  }));
+  return next.every((p, i2) => p.name === c.products[i2].name && p.line === c.products[i2].line && p.callout === c.products[i2].callout) ? c : { ...c, products: next };
+}
+
+// server/campaign.ts
 var sharpOf3 = () => createRequire5(join26(process.env.SAC_STUDIO_NATIVE ?? join26(ROOT, "node_modules"), "noop.js"))("sharp");
 var PER_SHEET = 20;
 var TILE = 300;
@@ -4068,8 +4335,8 @@ async function understandCampaign(x2) {
   const key = createHash7("sha256").update(PROMPT6(x2, [])).update(x2.files.map((f) => `${f.id}:${f.file}`).join("\n")).digest("hex").slice(0, 20);
   const json = join26(DIR5, `${key}.json`), mdPath = join26(DIR5, `${key}.md`);
   try {
-    const c = JSON.parse(await readFile15(json, "utf8"));
-    return { key, campaign: c, md: await readFile15(mdPath, "utf8"), calls: 0 };
+    const c = cleanCampaignNames(JSON.parse(await readFile15(json, "utf8")));
+    return { key, campaign: c, md: toMarkdown(c, x2), calls: 0 };
   } catch {
   }
   const sheetDir = join26(DIR5, `${key}-sheets`);
@@ -4077,8 +4344,9 @@ async function understandCampaign(x2) {
   const sheets = await contactSheets(x2.files, sheetDir);
   const r = await ask(PROMPT6(x2, sheets), `Read(/${sheetDir}/**),WebSearch,WebFetch`, 120, 40 * 6e4);
   if (!r.ok) return { key, error: r.error, calls: 1 };
-  const campaign = firstJson(r.text);
-  if (!campaign) return { key, error: "no document in the reply", calls: 1 };
+  const campaign0 = firstJson(r.text);
+  if (!campaign0) return { key, error: "no document in the reply", calls: 1 };
+  const campaign = cleanCampaignNames(campaign0);
   const md = toMarkdown(campaign, x2);
   await writeFile12(json, JSON.stringify(campaign, null, 1));
   await writeFile12(mdPath, md);
@@ -4411,14 +4679,14 @@ var server = createServer2(async (req, res) => {
       return res.end(Buffer.from(zipped));
     }
     if (url.pathname === "/api/contrast" && req.method === "POST") {
-      const { session, asset, origin: from, skip } = JSON.parse(await body(req));
+      const { session, asset, origin: from, skip, madeBg } = JSON.parse(await body(req));
       if (!session || !legal(session)) return send(400, { error: "not a session id" });
       const sheet = await get(session);
       const a = sheet?.assets.find((x2) => x2.id === asset);
       if (!a) return send(404, { error: `no asset ${asset}` });
       const shotOrigin = from && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(from) ? from : studioOrigin();
       try {
-        return send(200, { lines: await contrastOf(shotOrigin, session, a, Array.isArray(skip) ? skip : []) });
+        return send(200, { lines: await contrastOf(shotOrigin, session, a, Array.isArray(skip) ? skip : [], Array.isArray(madeBg) ? madeBg : []) });
       } catch (e) {
         return send(500, { error: e instanceof Error ? e.message : String(e) });
       }

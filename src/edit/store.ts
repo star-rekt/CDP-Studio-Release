@@ -37,7 +37,9 @@ export const FRESH_PIC: Pic =
  *  Without this a charcoal pill on a charcoal panel cannot be separated by
  *  anyone -- not the designer and not a proposed fix -- and contrast, which is
  *  the rule assets fail most often, has no remedy at all inside the studio. */
-export type Paint = { fg?: string; bg?: string };
+export type Paint = { fg?: string; bg?: string;
+  /** The fill reaches this many px past the element's own box (a spread shadow of the fill's colour: nothing moves). */
+  pad?: number };
 
 export type GraphicLayer = {
   id: string;

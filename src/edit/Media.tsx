@@ -10,7 +10,8 @@
  *  exact DOM, and the Figma plugin indexes a frame's children positionally, so
  *  a wrapper here would be felt four files away.
  */
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useHeld } from './useHeld';
 import { useEdits, picOf, sizeOf, paintOf, moveOf, rotOf, isCutOutSlot } from './store';
 import { cutOut } from './cutout';
 import { Thumb } from './Thumb';
@@ -19,6 +20,7 @@ import { Swatches, SizeRow, PositionRow, RotateRow } from './Controls';
 import { offeredFor, isMediaSlot, byKind, LIBRARY, PHOTOS,
          type Item, type Kind } from '../model/media';
 import { FigmaLogos } from './FigmaLogos';
+import { CellFit } from './cellFit';
 import { GalleryTabs } from './GalleryTabs';
 import { tagsFromFilename, type UserMedia } from '../model/userMedia';
 import { canvasZoom, pick } from './Editable';
@@ -31,7 +33,7 @@ import MARK_SHAPES from '../data/mark-shapes.json';
 const MASKABLE = new Set(Object.keys(MARK_SHAPES));
 /** Whether an SVG logo is drawn in white (most of its fills), read once per file. */
 const WHITE_SVG = new Map<string, boolean>();
-function useWhiteSvg(src?: string) {
+export function useWhiteSvg(src?: string) {
   const [white, setWhite] = useState(() => src ? WHITE_SVG.get(src) : undefined);
   useEffect(() => {
     if (!src || !/\.svg(\?|$)/i.test(src) || WHITE_SVG.has(src)) { if (src) setWhite(WHITE_SVG.get(src)); return; }
@@ -72,7 +74,7 @@ const recolour = (svg: string, hex: string) => {
   return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(out)))}`;
 };
 
-export function Media({ id, src, alt, style, title, fill }: {
+export function Media({ id, src, alt, style, title, fill, chosen }: {
   id: string;
   /** What the template puts here before anyone changes it. */
   src: string;
@@ -85,6 +87,9 @@ export function Media({ id, src, alt, style, title, fill }: {
    *  it green, same mark. A live recolour from the panel still wins over
    *  this, the same as it wins over the registry's own default. */
   fill?: string;
+  /** A file the caller chose for the slot (a logo of the right tone for its ground): shown over the feed's own choice,
+   *  under a picture the user picked. */
+  chosen?: string;
 }) {
   const api = useEdits();
   const on = api.mode === 'edit';
@@ -96,14 +101,21 @@ export function Media({ id, src, alt, style, title, fill }: {
   const pic = picOf(api.edits, id);
   const paint = paintOf(api.edits, id);
   const mv = moveOf(api.edits, id);
+  // Scaled, it holds still where it sits: centred in its frame it stays centred, nearer an edge it keeps that edge (the
+  // user, 2026-12-18: it grew to the right, off centre). Measured from the page (anchor.ts), so a cell in an
+  // auto-layout row, an absolute box and a fixed frame are all answered the same way.
+  const { ref: at, held } = useHeld<HTMLImageElement & HTMLDivElement>(sc, style, !!rotOf(api.edits, id) || /rotate|scaleX|scaleY/.test(style?.transform ?? ''));
+  // In an auto-layout frame its cell takes the room it is sized to, so what follows flows round it.
+  const fit = useContext(CellFit), inFlow = style?.position === 'relative' && typeof style.width === 'number' && typeof style.height === 'number';
+  const placed = style?.position === 'absolute' && typeof style.width === 'number' && typeof style.height === 'number' && typeof style.top === 'number';
+  const fw = inFlow || placed ? (style!.width as number) * sc : 0, fh = inFlow || placed ? (style!.height as number) * sc : 0;
+  const ftop = placed ? (style!.top as number) - (style!.height as number) * (sc - 1) / 2 : undefined;
+  useLayoutEffect(() => { if (fit) fit((inFlow || placed) && sc !== 1 ? { w: fw, h: fh, top: ftop } : undefined); }, [fit, inFlow, placed, sc, fw, fh, ftop]);
   const sized = sc === 1 ? style : {
     ...style,
     width: typeof style?.width === 'number' ? style.width * sc : style?.width,
     height: typeof style?.height === 'number' ? style.height * sc : style?.height,
-    // Placed on a frame (absolutely, at a number), it grows about its own middle, left and right alike: a centred logo
-    // stays centred (the user, 2026-12-18: it grew to the right, off centre). In a row it grows from its edge, as above.
-    ...(style?.position === 'absolute' && typeof style.left === 'number' && typeof style.width === 'number'
-      ? { left: style.left - style.width * (sc - 1) / 2 } : {}),
+    ...held,
   };
   // Moved in the page's own axes (first), then the board's turn, then any turn of the designer's
   // own (about its centre): moved after a turn it went the turned way and pivoted.
@@ -138,7 +150,7 @@ export function Media({ id, src, alt, style, title, fill }: {
       + (api.selectedGroup.includes(id) ? ' in-group' : '')}
     style={{ pointerEvents: 'auto', ...sized }} title="Image removed · click to restore from the editor"
     onClick={e => { e.stopPropagation(); pick(api, id, e); }}>Image removed</span> : null;
-  const url = pic.url || fedLogo || src;
+  const url = pic.url || chosen || fedLogo || src;
   const drawn = paint.bg && logoSvg ? recolour(logoSvg, paint.bg) : url;
   // A mark drawn as <img> can never be recoloured -- an external bitmap or
   // svg reference is opaque to CSS no matter what the file holds inside it.
@@ -150,7 +162,9 @@ export function Media({ id, src, alt, style, title, fill }: {
     const shape = url.replace(/^.*\/|\.svg$/g, '');
     return (
       <div
+        ref={at}
         data-id={id}
+        data-scaled={sc !== 1 || undefined}
         data-clip-shape={shape}
         className={'pic media vector' + (on ? ' on' : '') + (api.selected === id ? ' picked' : '')
           + (api.selectedGroup.includes(id) ? ' in-group' : '')}
@@ -167,7 +181,9 @@ export function Media({ id, src, alt, style, title, fill }: {
   }
   return (
     <img
+      ref={at}
       data-id={id}
+      data-scaled={sc !== 1 || undefined}
       src={drawn}
       alt={alt ?? ''}
       draggable={false}

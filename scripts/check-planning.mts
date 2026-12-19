@@ -8,7 +8,7 @@
  *  Reads the company's briefs in data/fill-fixtures and their expected lists in data/planning-expected.json (both
  *  gitignored); none there: skipped. Exits 1 on any brief whose assets differ. */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { readCdpBrief } from '../src/model/cdpBrief';
+import { readCdpBrief, askedCount } from '../src/model/cdpBrief';
 import { buildSheet } from '../src/sheet/build';
 import { deliverableFormats } from '../src/model/briefContent';
 
@@ -36,6 +36,20 @@ for (const f of readdirSync(DIR).filter(f => f.endsWith('.json')).sort()) {
   n++;
   for (const fmt of new Set([...Object.keys(want), ...Object.keys(got)]))
     if ((want[fmt] ?? 0) !== (got[fmt] ?? 0)) faults.push(`${key}: ${fmt} ${got[fmt] ?? 0}, expected ${want[fmt] ?? 0}`);
+}
+// Counts: a number that isn't a count (a ratio, size, price, date) is never read as one, and an extreme reading falls
+// back to the default with a note ("3 vertical 9:16 frames" built 16 stories).
+for (const [text, story, want, noted] of [
+  ['Organic Social (IG Story): 1 set, 3 vertical 9:16 frames', true, 3, false],
+  ['IG Story: 2 sets, 4 frames (1080x1920)', true, 8, false],
+  ['Instagram Story set: 1 set, 40 frames', true, 3, true],
+  ['HP Card x2', false, 2, false],
+  ['HP Card 4:3: x1, live 12/11', false, 1, false],
+  ['Email: x1, holiday price $979, 20% off', false, 1, false],
+  ['Email x40', false, 1, true],
+] as const) {
+  const got = askedCount(text, story);
+  if (got.count !== want || !!got.note !== noted) faults.push(`count "${text}": ${got.count}${got.note ? ' (noted)' : ''}, expected ${want}${noted ? ' (noted)' : ''}`);
 }
 if (faults.length) { console.error(`check:planning: ${faults.length} faults`); for (const x of faults) console.error('  ✗', x); process.exit(1); }
 console.log(`check:planning: ${n} briefs -- every asset type and count as checked against the brief`);

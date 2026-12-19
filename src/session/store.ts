@@ -8,6 +8,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Sheet } from '../sheet/types';
 import { migrateSheet } from '../sheet/build';
+import { repairButtons } from '../sheet/cdpFill';
+import { repairLoaded } from '../sheet/compose';
+import { listUserMedia } from '../model/userMedia';
 
 export type Card = {
   id: string; name: string; templateId: string;
@@ -29,7 +32,14 @@ export const listSessions = (): Promise<Card[]> =>
   fetch('/api/sessions').then(json).then(j => j.sessions as Card[]);
 
 export const loadSession = (id: string): Promise<Sheet> =>
-  fetch(`/api/sessions/${encodeURIComponent(id)}`).then(json).then(j => migrateSheet(j.sheet));
+  fetch(`/api/sessions/${encodeURIComponent(id)}`).then(json).then(async j => {
+    // On open: board words of another campaign cleared and hollow sections hidden (repairLoaded), then a stored CDP
+    // email's button words the app wrote -- older code's -- made coherent (repairButtons). Each leaves what the user typed.
+    const sheet = migrateSheet(j.sheet);
+    let s = sheet;
+    try { s = await repairLoaded(sheet, listUserMedia); } catch { s = sheet; }
+    try { return repairButtons(s, await listUserMedia()); } catch { return s; }
+  });
 
 export const saveSession = (s: Sheet): Promise<void> =>
   fetch(`/api/sessions/${encodeURIComponent(s.id)}`,

@@ -25,7 +25,7 @@ import { ZONE_LIST, photoFor } from '../../../model/compose';
 import { find } from '../../../model/media';
 import { Logo, BC_LOGO, useAspect } from './Social';
 import { cplpRoot, cplpIndex } from './cplpIds';
-import { cplpPage, type PageBand } from './cplpPage';
+import { cplpPage, lpPage, type PageBand } from './cplpPage';
 import { COMPONENTS } from './components';
 import { FigmaBand } from '../../figma/FigmaLayers';
 
@@ -55,14 +55,16 @@ const button = (id: string, label: string, k: number, ink = INK) => <CdpButton i
 /** The callout's brand: its logo (the brief's, the library's, or one picked in the editor), left-aligned at the
  *  eyebrow's place; the brand's name as words only where there's no logo to show (never Backcountry's on a vendor's
  *  page). A logo the user sizes grows in the panel's flow, pushing the words down. */
-function BrandMark({ c, id, h, maxW, dark, words }: { c: Ctx; id: string; h: number; maxW: number; dark: boolean; words: JSX.Element }) {
+function BrandMark({ c, id, h, maxW, dark, words, byTone }: { c: Ctx; id: string; h: number; maxW: number; dark: boolean; words: JSX.Element;
+  /** Prefer the campaign's own logo file read as the tone the ground wants (dark mark on light, light on dark). */ byTone?: boolean }) {
   const { edits } = useEdits();
-  const fed = useContext(FeedCtx)?.logo(dark, id);
+  const feed = useContext(FeedCtx), toned = byTone ? feed?.logoTone?.(dark ? 'white' : 'black') : undefined;
+  const fed = toned ?? feed?.logo(dark, id);
   const own = c.logoSrc !== BC_LOGO ? c.logoSrc : undefined, picked = picOf(edits, id).url;
   const r = useAspect(mediaSrc(edits, id, fed ?? own ?? '') || own || BC_LOGO);
   if (!fed && !own && !picked) return words;
   const w = Math.min(maxW, h * (r ?? 4));
-  return <Media id={id} src={own ?? BC_LOGO} fill={dark ? WHITE : INK} alt={c.brand || 'Brand'}
+  return <Media id={id} src={own ?? BC_LOGO} chosen={toned} fill={toned ? undefined : dark ? WHITE : INK} alt={c.brand || 'Brand'}
     style={{ position: 'relative', width: w, height: w / (r ?? 4), objectFit: 'contain', flex: 'none' }} />;
 }
 
@@ -129,6 +131,51 @@ function CplpPage({ asset, design }: { asset: SheetAsset; design?: string }) {
   return <Ground id={`${asset.id}/fill`} className="sheet" data-figma-compiled="" style={{ width: page.width, position: 'relative', background: WHITE }}>
     {bands(page.above)}
     <Callout c={c} n={cplpIndex(asset.id)} W={page.width} mobile={mobile} left={!mobile && design === 'image-left'} />
+    {bands(page.below)}
+  </Ground>;
+}
+
+/** The LP's Card Hero as the designer's LP frames draw it (BC26_0516 Mountain Hardwear file 4Tyasu8HxadDIzppldrbnu,
+ *  Desktop 51:12246, Mobile 51:12129; the user, 2026-12-18): desktop a 1280 x 503 split -- a 549 wide Sandstone panel
+ *  (padding 58.5, its parts 29.3 apart, centred) holding the logo (141 x 77 in the file), the headline (Tiempos Headline
+ *  54.86/57.6), the line (Flama 600 20.11/30.17) and a black button (Flama 650 16.46, 151 x 44), the picture filling the
+ *  other 731; mobile the picture (360 x 270) over a panel (padding 24, parts 24 apart; logo 106 x 58, headline 40/46, line
+ *  18/27, button Flama 650 16, 119 x 40). The panel is a background the user can pick and colour
+ *  (`<asset>/card-hero/panel/fill`); on a dark one its words, logo and button turn light. The ids are the board's own
+ *  (header -- the-hawk-has-landed on mobile -- and cardiff-snowcraft-hawk -- the board's words as their defaults, the fill's typed over them; brand/0, card-hero/card-hero/photo desktop, card-hero/text-container/photo mobile), so the fill, twins and fits reach them. */
+function LpHero({ c, mobile, left }: { c: Ctx; mobile: boolean; left: boolean }) {
+  const id = c.asset.id, { edits } = useEdits();
+  const dark = isDark(paintOf(edits, `${id}/card-hero/panel/fill`).bg ?? SANDSTONE), ink = dark ? WHITE : INK;
+  const W = mobile ? 360 : 1280, H = 503, pw = 549;
+  const pad = mobile ? 24 : 58.514, gap = mobile ? 24 : 29.257;
+  const words = c.asset.copy.cta || (c.brand ? `Shop ${c.brand}` : 'Shop Now');
+  const panel = <Ground id={`${id}/card-hero/panel/fill`} style={{ width: mobile ? W : pw, minHeight: mobile ? undefined : H, background: SANDSTONE, boxSizing: 'border-box', flex: 'none',
+    padding: pad, display: 'flex', flexDirection: 'column', justifyContent: mobile ? 'flex-start' : 'center', alignItems: 'flex-start', gap }}>
+    <BrandMark c={c} id={`${id}/brand/0`} h={mobile ? 58.3 : 77.3} maxW={W === 360 ? 312 : pw - 2 * pad} dark={dark} words={<></>} byTone />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: mobile ? 4 : 7.314, alignSelf: 'stretch' }}>
+      {line(`${id}/${mobile ? 'the-hawk-has-landed' : 'header'}`, 'The HAWK Has Landed', t(mobile ? 40 : 54.86, serif, 400, { lineHeight: `${mobile ? 46 : 57.6}px`, color: ink }))}
+      {line(`${id}/cardiff-snowcraft-hawk`, 'Cardiff Snowcraft HAWK', t(mobile ? 18 : 20.114, sans, 600, { lineHeight: `${mobile ? 27 : 30.171}px`, color: ink }))}
+    </div>
+    <CdpButton id={`${id}/hero-cta/button`}><div style={{ background: ink, borderRadius: mobile ? 3 : 2.743, padding: mobile ? '8px 24px' : '7.314px 29.257px', display: 'inline-flex', alignItems: 'center', boxSizing: 'border-box', minHeight: mobile ? 40 : 44 }}>
+      <Editable id={`${id}/hero-cta`} style={t(mobile ? 16 : 16.457, sans, 650, { lineHeight: mobile ? '19.2px' : '19.75px', color: dark ? INK : WHITE, whiteSpace: 'nowrap' })}>{words}</Editable></div></CdpButton>
+  </Ground>;
+  // (The picture the fill chose for the header: the board's Card Hero backdrop on desktop, the one photo slot on mobile.)
+  const pic = (w: number, h: number, style: CSSProperties = {}) => photo(c, `${id}/card-hero/${mobile ? 'text-container' : 'card-hero'}/photo`, w, h, PH.callout, style);
+  if (mobile) return <div style={{ width: W, flex: 'none' }}>{pic(W, 270)}{panel}</div>;
+  return <div style={{ display: 'flex', flexDirection: left ? 'row-reverse' : 'row', width: W, flex: 'none' }}>
+    {panel}{pic(W - pw, H, { height: 'auto', minHeight: H, alignSelf: 'stretch' })}</div>;
+}
+
+/** The LP (`lp-desktop`, `lp-mobile`): the LP board's site header, the Card Hero (LpHero), then its sort bar, listing and
+ *  the rest -- no page title and no About strip, as the designer's frames have it (lpPage). */
+export function LpPage({ asset, left }: { asset: SheetAsset; left: boolean }) {
+  const mobile = asset.format === 'lp-mobile', page = lpPage(asset.format as 'lp-desktop' | 'lp-mobile'), Lp = page && COMPONENTS[page.component];
+  if (!page || !Lp) return null;
+  const bands = (list: PageBand[]) => list.map(b =>
+    <FigmaBand.Provider key={b.section} value={{ top: b.top, height: b.height, blocks: [] }}><Lp asset={asset} /></FigmaBand.Provider>);
+  return <Ground id={`${asset.id}/fill`} className="sheet" data-figma-compiled="" style={{ width: page.width, position: 'relative', background: WHITE }}>
+    {bands(page.above)}
+    <LpHero c={ctxOf(asset)} mobile={mobile} left={left} />
     {bands(page.below)}
   </Ground>;
 }

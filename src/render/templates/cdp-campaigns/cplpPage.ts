@@ -33,6 +33,17 @@ export const TERMS_PLACEHOLDER = '[Terms and conditions]';
 export const boardTerms = (design: string) => cdpSections(design).flatMap(s => s.kind === 'nav' || s.kind === 'footer' ? []
   : (s.texts ?? []).filter(t => LEGAL.test(t.chars)).map(t => t.field));
 
+/** The LP itself (`lp-desktop`, `lp-mobile`): the designer's LP frames (BC26_0516 Mountain Hardwear file
+ *  4Tyasu8HxadDIzppldrbnu, Desktop 51:12246, Mobile 51:12129) show a header, the Card Hero, then the sort bar and the
+ *  listing -- no page title above the hero and no About strip (the board's "Frame 4273" / "Frame 29", hidden in those
+ *  frames). Its bands are the LP board's, less those two. */
+export function lpPage(format: 'lp-desktop' | 'lp-mobile') {
+  const key = `${ASSET}${format}:${format === 'lp-desktop' ? 'design-2' : 'design-1'}`, d = cdpDesign(key);
+  if (!d) return undefined;
+  const all = cdpSections(key), band = (i: number): PageBand => ({ top: all[i].top, height: all[i].height, section: i });
+  return { width: d.size[0], component: d.component, above: [band(0)], below: all.slice(HERO + 2).map((_, i) => band(i + HERO + 2)) };
+}
+
 /** The LP template a CPLP Card Hero sits in: its board, width and bands above and below, and its words. */
 export function cplpPage(format: string) {
   if (!pages.has(format)) pages.set(format, read(format));

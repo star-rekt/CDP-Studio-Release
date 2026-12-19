@@ -439,7 +439,7 @@ export function SectionView({ sec, k, pursuit, body, brief, accent, recsIndex = 
               // -- never the brand's name set as type in a logo's place.
               return <div key={n} style={{ height: 515, background: '#303030',
                 borderRadius: 22, display: 'grid', placeItems: 'center' }}>
-                <BrandMark id={`${k}/brand/${n}`} name={it.name}
+                <BrandMark id={`${k}/brand/${n}`} name={it.name} neutral
                   fallback={`/logos/brand-${PLACEHOLDER_LOGOS[n % PLACEHOLDER_LOGOS.length]}.svg`}
                   style={{ width: 350, height: 300, objectFit: 'contain' }} />
               </div>;

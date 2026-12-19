@@ -272,13 +272,13 @@ const server = createServer(async (req, res) => {
     // The first pass's colour check, one asset at a time (src/studio/contrastPass.ts asks; contrast.ts measures). The page
     // is the studio's own, at the origin the caller names (Vite's in dev), drawn from the campaign as saved.
     if (url.pathname === '/api/contrast' && req.method === 'POST') {
-      const { session, asset, origin: from, skip } = JSON.parse(await body(req)) as { session?: string; asset?: string; origin?: string; skip?: string[] };
+      const { session, asset, origin: from, skip, madeBg } = JSON.parse(await body(req)) as { session?: string; asset?: string; origin?: string; skip?: string[]; madeBg?: string[] };
       if (!session || !sessions.legal(session)) return send(400, { error: 'not a session id' });
       const sheet = await sessions.get(session);
       const a = sheet?.assets.find((x: { id: string }) => x.id === asset);
       if (!a) return send(404, { error: `no asset ${asset}` });
       const shotOrigin = from && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(from) ? from : studioOrigin();
-      try { return send(200, { lines: await contrastOf(shotOrigin, session, a, Array.isArray(skip) ? skip : []) }); }
+      try { return send(200, { lines: await contrastOf(shotOrigin, session, a, Array.isArray(skip) ? skip : [], Array.isArray(madeBg) ? madeBg : []) }); }
       catch (e) { return send(500, { error: e instanceof Error ? e.message : String(e) }); }
     }
 

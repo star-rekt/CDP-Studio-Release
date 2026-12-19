@@ -4,7 +4,7 @@
  *  Figma's crop does and the same thing an <img> in an email does. Keeping to
  *  that means what is seen here is what the exported asset is, rather than a
  *  preview that has to be reproduced somewhere else. */
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEdits, picOf, moveOf, sizeOf, rotOf, FRESH_PIC, type Pic } from './store';
 import { SizeRow, PositionRow, RotateRow } from './Controls';
 import { asDataUrl } from './Media';
@@ -20,6 +20,7 @@ import { canvasZoom } from './Editable';
 import { SMART_PLACEMENT, PLACEMENT_VERSION } from '../model/autoFrame';
 import { autoPlace, copyIdsFor, srcKey } from './autoPlace';
 import { GifStack } from '../gif/GifStack';
+import { TrimCell } from '../render/figma/trim';
 import { GifPanel } from '../gif/GifPanel';
 import { startGif } from '../gif/looks';
 import type { GifRecipe } from '../gif/recipe';
@@ -62,6 +63,15 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   const suggestion = useContext(SuggestedImage);
   const p = { ...picOf(api.edits, id), ...(api.edits.pic[id] ? {} : focus ?? {}) };
   const box = useRef<HTMLDivElement>(null);
+  // (Its crop is read off its box's size at each draw; the box can change size after a draw -- the section grew by room
+  // opened under a logo or a text -- so it draws again when it does, rather than keep the crop of the old size.)
+  const [, redraw] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    let w = el.clientWidth, h = el.clientHeight;
+    const ro = new ResizeObserver(() => { if (el.clientWidth !== w || el.clientHeight !== h) { w = el.clientWidth; h = el.clientHeight; redraw(x => x + 1); } });
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
   const [missing, setMissing] = useState(false);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const z = (p.zone && byId.get(p.zone)) || zone;
@@ -138,13 +148,18 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   // The slot's own ground behind a whole product: the board's picture down its left edge (where a card's grey shows and
   // its own product doesn't), when that edge is one flat colour -- swapping the product keeps the card it sat on. The same
   // behind any picture zoomed below its frame (the negative zoom). A photo's edge gives no ground.
-  const [ground, setGround] = useState<string | null>(null);
+  const [ground, setGround] = useState<string | null>(null), [groundKnown, setGroundKnown] = useState(false);
   // Really smaller than its frame: below the plain cover fit (a design that starts zoomed in still covers at a zoom
   // under 0 until it passes the fit).
-  const under = p.scale * initialScale < 1 && !whole;
+  // A photo that is a section's whole background (its box the section's size) always fills it: a crop carried from another
+  // design's box (or the board's own, smaller crop) never leaves the section's edges bare.
+  const sectionBox = box.current?.closest('[data-export-frame]');
+  const bleed = !!sectionBox && !!box.current && box.current.clientWidth >= sectionBox.clientWidth * 0.98 && box.current.clientHeight >= sectionBox.clientHeight * 0.98;
+  const under = p.scale * initialScale < 1 && !whole && !bleed;
   useEffect(() => {
-    if (!(whole || under) || !initialSrc || (src === initialSrc && !under)) { setGround(null); return; }
+    if (!(whole || under) || !initialSrc || (src === initialSrc && !under)) { setGround(null); setGroundKnown(true); return; }
     let live = true;
+    setGroundKnown(false);
     const img = new Image(); img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
@@ -157,26 +172,31 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
         // behind the picture, so there the section's own colour shows instead.
         const flat = seen.length >= 2 && [0, 1, 2].every(c => Math.max(...seen.map(v => v[c])) - Math.min(...seen.map(v => v[c])) <= 12);
         const mean = (c: number) => Math.round(seen.reduce((t, v) => t + v[c], 0) / seen.length);
-        if (live) setGround(flat ? `rgb(${mean(0)}, ${mean(1)}, ${mean(2)})` : null);
-      } catch { if (live) setGround(null); }
+        if (live) { setGround(flat ? `rgb(${mean(0)}, ${mean(1)}, ${mean(2)})` : null); setGroundKnown(true); }
+      } catch { if (live) { setGround(null); setGroundKnown(true); } }
     };
     img.src = initialSrc;
     return () => { live = false; };
   }, [whole, under, initialSrc, src]);
   const [room, setRoom] = useState<[number, number] | null>(null);
+  const gaveUp = useRef<[number, number]>([0, 0]);
   useEffect(() => {
     if (!whole) { setRoom(null); return; }
     let live = true;
     const measure = () => {
       const el = box.current; if (!el || !live) return;
-      const r = el.getBoundingClientRect(), mid = r.top + r.height / 2;
+      const full = el.getBoundingClientRect(), mid = full.top + full.height / 2;
+      // (A slot whose cell closes up round its picture (TrimCell) overlaps the room round it by what it gave up: that
+      // room's words are no overlap of the picture's.)
+      const [gt, gb] = gaveUp.current;
+      const r = { top: full.top + gt, bottom: full.bottom - gb, left: full.left, right: full.right, height: full.height };
       const scope = el.closest('.band, .sheet') ?? document.body;
       const over = [...scope.querySelectorAll<HTMLElement>('.ed')].map(e => e.getBoundingClientRect())
         .filter(t => t.width > 0 && t.height > 0 && t.top < r.bottom && t.bottom > r.top
           && Math.min(t.right, r.right) - Math.max(t.left, r.left) > t.width * 0.25);
-      const top = Math.max(r.top, ...over.filter(t => (t.top + t.bottom) / 2 < mid).map(t => t.bottom + r.height * 0.03));
-      const bottom = Math.min(r.bottom, ...over.filter(t => (t.top + t.bottom) / 2 >= mid).map(t => t.top - r.height * 0.03));
-      const next: [number, number] = bottom - top > r.height * 0.2 ? [(top - r.top) / r.height, (bottom - r.top) / r.height] : [0, 1];
+      const top = Math.max(full.top, ...over.filter(t => (t.top + t.bottom) / 2 < mid).map(t => t.bottom + full.height * 0.03));
+      const bottom = Math.min(full.bottom, ...over.filter(t => (t.top + t.bottom) / 2 >= mid).map(t => t.top - full.height * 0.03));
+      const next: [number, number] = bottom - top > full.height * 0.2 ? [(top - full.top) / full.height, (bottom - full.top) / full.height] : [0, 1];
       setRoom(m => m && Math.abs(m[0] - next[0]) < 0.005 && Math.abs(m[1] - next[1]) < 0.005 ? m : next);
     };
     const frame = requestAnimationFrame(measure);
@@ -191,7 +211,7 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
       const dx = p.whole ? (50 - p.x) / 100 * bw : 0, dy = p.whole ? (50 - p.y) / 100 * bh : 0;
       return { renderW: natural.w * scale, renderH: natural.h * scale, overflowX: 0, overflowY: 0, tx: dx, ty: (top + bottom) / 2 - bh / 2 + dy };
     }
-    const scale = cover * initialScale * p.scale;
+    const scale = cover * (bleed ? Math.max(1, initialScale * p.scale) : initialScale * p.scale);
     const renderW = natural.w * scale, renderH = natural.h * scale;
     // Below a zoom of 0 (scale under 1) the picture is smaller than its frame: the overflow goes negative and Pan places
     // it inside the frame instead of cropping it.
@@ -199,6 +219,16 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
     return { renderW, renderH, overflowX, overflowY,
       tx: (50 - p.x) / 100 * overflowX, ty: (50 - p.y) / 100 * overflowY };
   })() : null;
+
+  // A whole product with no card behind it, alone in its cell of a section kept to one rhythm: the room it leaves above and
+  // below itself is no part of the section's gaps (its cell closes up round the picture).
+  const trimCell = useContext(TrimCell);
+  useEffect(() => {
+    if (!trimCell) return;
+    // (From the whole slot, never the words-clear room measured on the page: that room moves with the cell, which would move the cell back.)
+    if (whole && groundKnown && !ground && natural && bw && bh && !p.whole) { const spare = Math.max(0, (bh - natural.h * Math.min(bw / natural.w, bh / natural.h) * 0.94) / 2); gaveUp.current = [spare, spare]; trimCell(spare, spare); }
+    else { gaveUp.current = [0, 0]; trimCell?.(0, 0); }
+  }, [trimCell, whole, ground, groundKnown, natural?.w, natural?.h, bw, bh, p.whole]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Smart placement runs once per src, after its natural size is known, for:
   //  - a photo flagged `auto` (a swap, an upload, the Auto-place button), and
@@ -234,11 +264,14 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
   useEffect(() => {
     const copyBy = !!box.current?.closest('.band, .sheet')?.querySelector('[data-copy-id]');
     if (!SMART_PLACEMENT || !(p.follow ?? copyBy) || p.auto || !natural || !box.current || zoomOrigin) return;
+    // (Counted as pending while it is due or running, so a shot or export waits for the copy's place.)
+    pending(1);
+    let over = false; const end = () => { if (!over) { over = true; pending(-1); } };
     const frame = requestAnimationFrame(() => {
       if (box.current) void autoPlace({ id, box: box.current, natural, initialScale, src, api,
-        fixed: { x: p.x, y: p.y, scale: p.scale } });
+        fixed: { x: p.x, y: p.y, scale: p.scale } }).finally(end); else end();
     });
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); end(); };
   }, [p.x, p.y, p.scale, p.follow, p.auto, natural]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Alt-drag moves the slot's box (as it moves text and logos); a plain drag crops.
@@ -291,8 +324,10 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
   };
 
+  // The trackpad zooms the picture only when it's selected (the user, 2026-12-18): scrolling the canvas over a picture
+  // never changes it -- before, any picture under the pointer zoomed, and lost its subject framing, silently.
   const wheel = (e: React.WheelEvent) => {
-    if (!on || p.hidden) return;
+    if (!on || p.hidden || api.selected !== id) return;
     // Down to the plain cover fit -- below 1 when the template starts zoomed in.
     api.setPic(id, { scale: Math.max(MIN_ZOOM, Math.min(3, p.scale - e.deltaY * 0.002)), auto: false });
   };
@@ -370,7 +405,7 @@ export function Picture({ id, zone, style, label, focus, initialSrc,
            : ground ?? (initialSrc && !missing ? 'transparent' : standIn(z)) }}
          onMouseDown={drag} onWheel={wheel}
          title={on ? p.hidden ? 'Image removed · click to restore from the editor'
-           : 'Drag to crop · scroll to zoom · Alt-drag to move it' : undefined}>
+           : 'Drag to crop · select, then pinch to zoom · Alt-drag to move it' : undefined}>
       {!p.hidden && <img src={src} alt={label ?? z.id} draggable={false} ref={imgEl}
            onError={() => setMissing(true)}
            onLoad={e => { setMissing(false);

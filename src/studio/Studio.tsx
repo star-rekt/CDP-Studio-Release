@@ -13,7 +13,8 @@ import './studio.css';
 import { compose } from '../model/compose';
 import { buildSheet, resolveBrief, sendsOf } from '../sheet/build';
 import { useUndo } from './undo';
-import { BriefFiles } from '../edit/feed';
+import { AssetVariants, BriefFiles } from '../edit/feed';
+import { plpDesktopOf } from '../render/templates/cdp-campaigns/PlpFiles';
 import { templateById } from '../templates/registry';
 import { specById } from '../templates/spec';
 import { One } from '../render/One';
@@ -34,7 +35,7 @@ import { useEditApi } from '../edit/useEditApi';
 import { readBrief } from '../model/brief';
 import { readBriefWithAi, readContent, understandFiles } from '../ai/client';
 import { briefAssetOf, checkContent, contentFromReader, deliverableFormats, type Content } from '../model/briefContent';
-import { applyComposition, applyAssetContent, applyCampaign, checkComposition, composeRequest, storyOf } from '../sheet/compose';
+import { applyComposition, applyAssetContent, applyCampaign, checkComposition, composeRequest, storyOf, styleFits } from '../sheet/compose';
 import { guideLength, nameCore, overCount, proofEnvelope, styleLine, type GuideRole } from '../model/copyGuide';
 import { applyGuide, campaignGuide, guideRoles, textKinds } from '../sheet/copyGuidePass';
 import { RULES } from '../sheet/contracts';
@@ -162,8 +163,8 @@ function Campaigns() {
   useEffect(() => { listUserMedia().then(setLibrary, noop); }, [sheet?.id]);
   // The base file is never saved over (the server refuses it too): changes to it make a new campaign (below).
   const save = useAutosave(sheet as Sheet, !!sheet && !sheet.base);
-  // The first pass's colour check, in the background after Create (contrastPass.ts).
-  useContrastPass(sheet, setSheet);
+  // The colour check, in the background: after Create, and whenever an asset's look changes (contrastPass.ts).
+  useContrastPass(sheet, setSheet, open);
   // A desktop and its mobile (LP, PLP card) say and show the same: a change to one's headline, subhead, paragraph,
   // button or hero picture (typed, Claude's fit, a swap) goes to the other -- its words, its picture, not its crop.
   const twins = useMemo(() => sheet?.templateId === 'cdp_campaigns' ? cdpTwins(sheet) : {},
@@ -375,6 +376,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
   // The brief's own files, fed into the slots (edit/feed.ts).
   const briefFiles = useMemo(() => sheet.media?.length ? { files: sheet.media, order: sheet.assets.map(x => x.id), reads: sheet.reads, assign: sheet.assign, gifAssign: sheet.gifAssign, photoOrder: sheet.photoOrder } : null,
     [sheet.media, sheet.assets, sheet.gifAssign]);
+  const variants = useMemo(() => Object.fromEntries(sheet.assets.map(x => [x.id, x.variant])), [sheet.assets]);
   const doc = useMemo(() => compose(sheet.brief.text, sendsOf(sheet), resolveBrief(sheet.brief.text, sheet.brief.html, sheet.brief.ai)),
     [sheet]);
   const sendIndex = a.scope.send ? doc.sends.findIndex(s => s.id === a.scope.send) : -1;
@@ -466,7 +468,12 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
   const emailRoles = useMemo(() => sheet.templateId !== 'cdp_campaigns' || a.format !== 'email-body' ? new Map<string, string>()
     : new Map((a.parts ?? cdpOwnParts(a.variant)).flatMap(p => textRolesOf(p).map(r => [`${p.key ? `${a.id}~${p.key}` : a.id}/${r.field}`, ROLE_FIELD[r.role]] as const))),
   [sheet.templateId, a.id, a.format, a.variant, a.parts]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A PLP card's two lines, as Blake Hedges's spec names them and bounds them (40 and 82 characters): the card's own, on
+  // its desktop and mobile mocks and on its files (which hold the desktop card's words, under the desktop card's ids).
+  const plpOwner = a.format === 'plp-card-files' ? plpDesktopOf(a.id) : /^plp-card-(desktop|mobile)$/.test(a.format) ? a.id : undefined;
+  const plpMax = (f: Fld) => !plpOwner ? undefined : f.id === `${plpOwner}/header` ? PLP_HEADER : f.id === `${plpOwner}/subhead` ? PLP_SUBHEAD : undefined;
   const nameFor = (f: Fld) => {
+    if (plpMax(f)) return f.id.endsWith('/header') ? 'Header' : 'Subhead';
     const said = emailRoles.get(f.id);
     if (said) return said;
     if (f.role && FIELDS[f.role]) return FIELDS[f.role];
@@ -526,6 +533,13 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
     void document.fonts.ready.then(again);
     return () => { clearTimeout(t); ro.disconnect(); mo.disconnect(); };
   }, [a.id, a.variant]);
+  // The PLP card's logo files with no logo (their placeholders are never exported), read off the drawing as it settles.
+  const [missingLogos, setMissingLogos] = useState<string[]>([]);
+  useEffect(() => {
+    const t = setTimeout(() => { const now = a.format === 'plp-card-files' ? [...(stage.current?.querySelectorAll<HTMLElement>('[data-logo-missing]') ?? [])].map(e => e.dataset.logoMissing ?? '') : [];
+      setMissingLogos(m => m.join() === now.join() ? m : now); }, 200);
+    return () => clearTimeout(t);
+  }, [a.id, a.format, settled]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const t = setTimeout(() => {
       const out: Record<string, FieldFit> = {};
@@ -545,6 +559,9 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           out[f.id] = { ...m, status: 'contract', ideal: 0, note: `Product name kept whole${pct ? ` · type at ${pct}%` : ''}` };
         }
       }
+      // A PLP card's header and subhead are held to the spec's count (40, 82), not to what the box would hold.
+      for (const f of fields) { const m = plpMax(f), v = out[f.id];
+        if (m && v) out[f.id] = { ...v, ideal: m, max: m, ...(v.chars > m ? { status: 'wrap' as const, note: `Cut ${v.chars - m} character${v.chars - m === 1 ? '' : 's'}` } : {}) }; }
       setFits(f => JSON.stringify(f) === JSON.stringify(out) ? f : out);
     }, 120);
     return () => clearTimeout(t);
@@ -569,8 +586,6 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
       ? storyButton(sheet.brief.text, sheet.content, sheet.assets.filter(x => x.format === 'paid-social-story').findIndex(x => x.id === a.id)) : undefined;
     // A PLP card's header and subhead past Blake Hedges's spec (40 and 82 characters, two lines each; the user,
     // 2026-12-18): the brief's words -- as the fill wrote them, untouched -- go to Claude for that many, once.
-    const plpMax = (f: Fld) => !/^plp-card-(desktop|mobile)$/.test(a.format) ? undefined
-      : f.id === `${a.id}/header` ? PLP_HEADER : f.id === `${a.id}/subhead` ? PLP_SUBHEAD : undefined;
     const longPlp = (f: Fld) => { const m = plpMax(f), v = sheet.edits.text[f.id] ?? f.text, typed = sheet.edits.text[f.id];
       return !!m && v.length > m && !fitOf(f) && (typed === undefined || typed === sheet.fillText?.[f.id]); };
     const longSticker = (f: Fld) => (!!sticker && f.id === `${a.id}/cta` && sticker.length > STICKER_CHARS && !fitOf(f)
@@ -582,7 +597,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
       .filter(({ v }) => !nameCores.has(nameCore(v, sheet.content?.brand)));
     if (!want.length) return;
     for (const { f } of want) asking.current.add(key(f));
-    const role = (f: Fld) => { const n = nameFor(f); return n === 'Button' ? 'button' : n === 'Title' ? 'title' : 'line'; };
+    const role = (f: Fld) => { const n = nameFor(f); return n === 'Button' ? 'button' : n === 'Title' || n === 'Header' ? 'title' : 'line'; };
     void fetch('/ai/fit', { method: 'POST', headers: { 'content-type': 'application/json' },
       // (The campaign's product names go with them: a fit never shortens one.)
       body: JSON.stringify({ lines: want.map(({ f, v, second, max }) => ({ id: f.id, role: role(f), text: v, max: max ?? (second ? Math.floor(fits[f.id].max * 0.85) : fits[f.id].max), brand: sheet.content?.brand,
@@ -709,6 +724,15 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
         void listUserMedia().catch(() => [] as UserMedia[]).then(library => setSheet(s => s && applyGuide(applyComposition(s, library, { styles, asset: a.id }), s)));
         return;
       }
+      // (A block's section turned back on -- or any other change -- while its style can't show the block's words, as an
+      // old composition left it: the block takes a style that can, its content kept.)
+      // (A section shown or hidden is the only one looked at: a toggle never restyles the others.)
+      const toggle = parts.length === cur.length && parts.every((p, i) => p.key === cur[i].key && p.design === cur[i].design && p.section === cur[i].section);
+      if (!assign && parts.some((p, i) => p.key && blocks.has(p.key) && !p.off && (!toggle || cur[i].off) && !styleFits(sheet, a.id, p.key, `${p.design}:${p.section}`))) {
+        void listUserMedia().catch(() => [] as UserMedia[]).then(library => setSheet(s => s && applyGuide(applyComposition(
+          { ...s, assets: s.assets.map(x => x.id === a.id ? { ...x, parts } : x) }, library, { styles: { ...comp.styles }, asset: a.id }), s)));
+        return;
+      }
       const first = sheet.assets.find(x => x.format === 'email-body')?.id === a.id, keyOf = (b: string) => first ? b : `${a.id}#${b}`;
       const gone = [...blocks].filter(b => had.has(b) && !has.has(b)).map(keyOf);
       if (gone.length) setSheet(s => s && s.layout ? { ...s, layout: { ...s.layout, removed: [...new Set([...(s.layout.removed ?? []), ...gone])] } } : s);
@@ -726,8 +750,8 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
     selected?.match(/^(.*)\/(?:graphic\/([^/]+)\/(?:mark|brand\/0|product\/0)|custom-text\/([^/]+))$/));
   // Build is the quick pass: copy, photos, logos, graphics. A background
   // (an asset's or a panel's ground) is Fine-tune's, not Build's -- but for the CPLP callout's copy panel, whose
-  // colour is part of the design (the user, 2026-12-10).
-  const panel = !!selected && /\/callout-\d+\/panel\/fill$/.test(selected);
+  // colour is part of the design (the user, 2026-12-10) -- the CPLP tile, a solid colour, and the LP header's panel (the user, 2026-12-18).
+  const panel = !!selected && /\/(?:callout-\d+\/panel|card-\d+|card-hero\/panel)\/fill$/.test(selected);
   const picked = selected && (fine || panel || !/\/fill$/.test(selected)) ? selected : null;
   // A social's button (picked by its words or as a whole) can be deleted with its words, and restored (the user, 2026-12-10).
   const ctaOf = picked && SOCIAL_FORMATS.has(a.format) ? /^(.*\/cta)(?:\/button)?$/.exec(picked)?.[1] : undefined;
@@ -765,6 +789,9 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           <Field key={`picked-${pickedLine.id}`} f={pickedLine} fit={fits[pickedLine.id]} proof={proofFor(pickedLine)} on name={nameFor(pickedLine)} design={a.variant} assetId={a.id} sheet={sheet} setSheet={setSheet} /></div>}
         {fields.filter(listed).map(f => <Field key={f.id} f={f} fit={fits[f.id]} proof={proofFor(f)} on={f.id === api.selected} name={nameFor(f)} design={a.variant} assetId={a.id} sheet={sheet} setSheet={setSheet} />)}
         {!fields.some(listed) && <p className="st-quiet">Nothing from the brief on this one.</p>}
+        {/* A PLP card's logo file that has no logo to hand over (PlpFiles.tsx): not in the export, and said here. */}
+        {missingLogos.length > 0 && <p className="st-quiet" style={{ color: '#C00000' }}>
+          {`Missing: the ${missingLogos.join(' and ')} logo file${missingLogos.length === 1 ? '' : 's'} (${sheet.content?.brand || 'the brand'}). Not in the export until a logo is added.`}</p>}
         {/* Copy the brief supplies that no asset carries, for this kind of asset or the whole campaign: listed, never
             dropped quietly. Live: a line typed in anywhere leaves the list. */}
         {(() => {
@@ -806,7 +833,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
         {/* The asset at the zoom (CSS zoom, as the editing tools measure it), and the grid over it. */}
         {!fine && <div className="col st-canvas" style={{ width: a.size[0] * k }}>
           <div ref={stage} className="scaler" style={{ '--z': k, width: a.size[0] } as React.CSSProperties}>
-            <BriefFiles.Provider value={briefFiles}><One asset={a} doc={doc} template={template} outlook={outlook} /></BriefFiles.Provider>
+            <AssetVariants.Provider value={variants}><BriefFiles.Provider value={briefFiles}><One asset={a} doc={doc} template={template} outlook={outlook} /></BriefFiles.Provider></AssetVariants.Provider>
           </div>
           {grid > 0 && <div className="st-grid" aria-hidden style={{ backgroundSize: `${cell}px ${cell}px` }} />}
         </div>}
@@ -822,7 +849,7 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
             </header>
             <div className="col st-canvas" style={{ width: x.size[0] * kx }}>
               <div ref={j === i ? stage : undefined} className="scaler" style={{ '--z': kx, width: x.size[0] } as React.CSSProperties}>
-                <Guard where={`fine-tune asset ${x.id}`} small><BriefFiles.Provider value={briefFiles}><One asset={x} doc={doc} template={template} outlook={outlook} /></BriefFiles.Provider></Guard>
+                <Guard where={`fine-tune asset ${x.id}`} small><AssetVariants.Provider value={variants}><BriefFiles.Provider value={briefFiles}><One asset={x} doc={doc} template={template} outlook={outlook} /></BriefFiles.Provider></AssetVariants.Provider></Guard>
               </div>
               {grid > 0 && <div className="st-grid" aria-hidden style={{ backgroundSize: `${x.size[0] / grid * kx}px ${x.size[0] / grid * kx}px` }} />}
               <Marquee active={boxSelect} />
@@ -851,7 +878,9 @@ function Build({ format: start, formats, fine, sheet, setSheet, template, outloo
           <Sections templateId={sheet.templateId} asset={a} brief={doc.sends[sendIndex]?.sections} content={sheet.content} design={design} setParts={setParts}
             setSubjectOff={sheet.templateId === 'cdp_campaigns' && a.format === 'email-body' ? off => setSheet(s => s && ({ ...s, updatedAt: new Date().toISOString(),
               assets: s.assets.map(x => x.id === a.id ? { ...x, subjectOff: off ? true : undefined } : x) })) : undefined}
-            media={sheet.media} reads={sheet.reads} assign={sheet.assign}
+            media={sheet.media} reads={sheet.reads} assign={sheet.assign} fits={(key, style) => styleFits(sheet, a.id, key, style)}
+            skus={sheet.layout?.campaign.products}
+            guideButton={v => guideCtx ? styleLine(v, /^(email-|secondary-email)/.test(a.format) ? 'email-button' : 'button', guideCtx).text : v}
             show={(part, top) => {
               const el = stage.current?.querySelector(`[data-part="${part}"]`), at = pane.current;
               if (!at) return;
@@ -1256,12 +1285,10 @@ function Start({ onOpen }: { onOpen: (s: Sheet) => void }) {
       }
       // Every line the first pass wrote held to Backcountry's copy style guide, the brief's original a click away.
       sheet = applyGuide(sheet);
-      // Every asset's colours checked once it's open: lines that can't be read go black or white (contrastPass.ts).
-      if (cdpRun) sheet = { ...sheet, contrastPending: sheet.assets.map(x => x.id) };
       await saveSession(sheet);
       if (cdpRun) {
         const asked = readCdpBrief(text).deliverables;
-        lines.unshift(asked.length ? `The brief asks for: ${asked.map(d => `${d.format} ×${d.count}`).join(', ')}.`
+        lines.unshift(asked.length ? `The brief asks for: ${asked.map(d => `${d.format} ×${d.count}${d.note ? ` (${d.note})` : ''}`).join(', ')}.`
           : 'No deliverables found in Channel Deliverables, Contractual Obligations or WHERE: the plan uses the template\u2019s defaults.');
       }
       if (lines.length) { setReport({ sheet, lines }); setBusy(false); setStep(''); }

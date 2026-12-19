@@ -100,6 +100,8 @@ function check(name: string, given: Sheet, library: UserMedia[]) {
             if (new Set(f.map(x => file(x)?.product)).size < f.length) say(where, `E3 header GIF repeats a product`);
           }
           if (c.kind === 'gif-product' && prod !== undefined && f.some(x => file(x)?.product !== prod)) say(where, `E4 GIF ${c.slot} has another product's frame`);
+          // (A row that leads with its product's GIF shows the main shot there first: its stills then take its other shots.)
+          if (c.kind === 'gif-product' && first && prod !== undefined && f[0] === doc.products?.[prod]?.main) first = false;
           if (c.kind === 'gif-photos' && f.some(x => !life(x))) say(where, `E8 photo GIF ${c.slot} has a product shot`);
           continue;
         }

@@ -22,7 +22,9 @@ import type { AiParse, AiSend } from '../ai/types';
 import { readCdpBrief, type CdpBrief } from '../model/cdpBrief';
 import { DESIGNS as CDP_DESIGNS } from '../render/templates/cdp-campaigns/designs';
 import { cdpNotes, cdpBriefEmail, cdpEmailFor, cdpSecondaryTexts } from '../render/templates/cdp-campaigns/sections';
+import { cleanCampaignNames, titleContentProducts } from '../model/productName';
 import { cplpPageWords, cplpAbout } from '../render/templates/cdp-campaigns/cplpPage';
+import { storyButton } from './cdpFill';
 
 const PURSUIT_WORDS: [string, RegExp][] = [
   ['hike', /\bhiking\b|\bhike\b|\btrail\b/i], ['camp', /\bcamping\b|\bcamp\b/i],
@@ -446,7 +448,8 @@ export function buildSheet(briefText: string, templateId: string, name?: string,
       });
       // A CDP PLP card's header and subhead (every board's names them so): the brief's headline and line.
       const card = assets[assets.length - 1];
-      if (cdp?.deliverables.length && /^plp-card-/.test(f.format)) {
+      // (The mocks only: the files asset's words are the desktop card's own -- PlpFiles.tsx -- never a header of its own.)
+      if (cdp?.deliverables.length && /^plp-card-(desktop|mobile)$/.test(f.format)) {
         if (card.copy.title) briefTexts[`${id}/header`] = card.copy.title;
         if (card.copy.body) briefTexts[`${id}/subhead`] = card.copy.body;
       }
@@ -496,10 +499,65 @@ function cplpWords(s: Sheet): Sheet {
   return changed ? { ...s, edits: { ...s.edits, text }, fillText } : s;
 }
 
+/** A story frame's link sticker words an earlier first pass wrote from the email's button ("Shop All StretchDown", the closer's)
+ *  -- in the frame's copy, or as a text edit no fill record names -- follow the current rule now (storyButton: the brief's words
+ *  for the frame, else for its stories, else "Shop Now"). Only words the app could have written stand replaced: those equal to a
+ *  button of the campaign (its CTA, its closer's, "Shop All <brand>", or a button the brief or another asset has -- the brief's lines for any part but the story, other assets' saved button words); any other words were typed. */
+function storyWords(s: Sheet): Sheet {
+  if (s.templateId !== 'cdp_campaigns' || !s.content) return s;
+  const stories = s.assets.filter(a => a.format === 'paid-social-story');
+  if (!stories.length) return s;
+  const norm = (t?: string) => (t ?? '').replace(/^🔗\s*/, '').trim().replace(/\s+/g, ' ').toUpperCase();
+  const email = new Set<string>([s.content.cta, s.content.closer?.cta, s.content.brand ? `Shop All ${s.content.brand}` : undefined,
+    ...(s.content.copy ?? []).filter(l => l.role === 'cta' && l.for !== 'story').map(l => l.text),
+    ...Object.entries(s.edits?.text ?? {}).filter(([k]) => /\/cta(-[\w-]+)?$/.test(k) && !k.startsWith('paid-social-story/')).map(([, v]) => v)].map(norm).filter(Boolean));
+  let text = s.edits?.text, aiFit = s.aiFit, changed = false;
+  const assets = s.assets.map(a => {
+    if (a.format !== 'paid-social-story') return a;
+    const key = `${a.id}/cta`, want = storyButton(s.brief.text, s.content!, stories.indexOf(a)), typed = text?.[key];
+    let next = a, dropped = false;
+    if (typed !== undefined && email.has(norm(typed)) && norm(typed) !== norm(want)) {
+      text = { ...text }; delete text[key]; changed = true; dropped = true;
+      if (aiFit?.[key]) { aiFit = { ...aiFit }; delete aiFit[key]; }
+    }
+    const kept = text?.[key] !== undefined;
+    if (!kept && (dropped || email.has(norm(a.copy.cta))) && norm(a.copy.cta) !== norm(want)) { next = { ...a, copy: { ...a.copy, cta: want } }; changed = true; }
+    return next;
+  });
+  return changed ? { ...s, assets, edits: { ...s.edits, text: text ?? {} }, aiFit } : s;
+}
+
+/** A product's name written as its research notes ("... (Backcountry title); '...' (dynafit.com); '...' (brief)") -- by an
+ *  older campaign reading -- is the brief's own name where it is read: the campaign document's, the brief's words kept for
+ *  the Copy panel, and any fill still showing the notes. Words typed by hand are never touched (only the notes themselves
+ *  are replaced). */
+function cleanNames(s: Sheet): Sheet {
+  const camp = s.layout?.campaign && cleanCampaignNames(s.layout.campaign), brand = String(camp?.brand?.name ?? s.content?.brand ?? '');
+  const content = s.content && { ...s.content, products: titleContentProducts(s.content.products, camp, brand) };
+  // What each name was (the notes, the brief's version, Claude's versions of the name a composition wrote): now the title.
+  const notes = new Map<string, string>();
+  const note = (was: string | undefined, now: string | undefined) => { if (was && now && was !== now) notes.set(was, now); };
+  s.layout?.campaign?.products?.forEach((p, i) => note(p.name, camp?.products?.[i]?.name));
+  s.content?.products.forEach((p, i) => note(p.name, content?.products[i]?.name));
+  const comp = s.layout?.composition;
+  for (const blocks of [comp?.blocks, ...Object.values(comp?.emails ?? {}).map(e => e.blocks)])
+    for (const b of blocks ?? []) for (const w of [...(b.text?.headline ?? []), ...(((b.text ?? {}) as { name?: unknown[] }).name ?? []) as typeof b.text.headline & object]) {
+      const m = typeof w === 'object' && w.from.match(/^p(\d+)\.name$/); if (m) note(w.text, camp?.products?.[+m[1]]?.name);
+    }
+  if (!notes.size && camp === s.layout?.campaign) return s;
+  const fix = (v: string) => notes.get(v) ?? v;
+  const map = (o?: Record<string, string>) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fix(v)]));
+  return { ...s, content,
+    layout: s.layout && { ...s.layout, campaign: camp!, briefText: map(s.layout.briefText) },
+    fillText: map(s.fillText),
+    edits: s.edits && { ...s.edits, text: map(s.edits.text) ?? s.edits.text },
+    aiFit: s.aiFit && Object.fromEntries(Object.entries(s.aiFit).map(([k, v]) => [k, { ...v, from: fix(v.from), text: fix(v.text) }])) };
+}
+
 export function migrateSheet(old: Sheet | (Omit<Sheet, 'v'> & { v: number })): Sheet {
   // v9: a parsed headline with no figure no longer replaces the offer.
   // v10: a send's urgency line, and whether the brief writes its body copy.
-  if (old.v >= 10) return cplpWords(cplpSized(old as Sheet));
+  if (old.v >= 10) return storyWords(cleanNames(cplpWords(cplpSized(old as Sheet))));
   const next = buildSheet(old.brief.text, old.templateId, old.name,
                           old.brief.html, old.brief.ai, old.plan);
   const variants = new Map(old.assets.map(a => [a.id, a.variant]));

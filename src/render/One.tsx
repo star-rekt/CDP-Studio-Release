@@ -19,6 +19,7 @@ import { Media } from '../edit/Media';
 import { Movable } from '../edit/Editable';
 import { SuggestedImage } from '../edit/Picture';
 import { BriefFiles, FeedCtx, briefFeed } from '../edit/feed';
+import { plpDesktopOf } from './templates/cdp-campaigns/PlpFiles';
 import { matchImage } from '../model/matchImage';
 import { CustomBoard, CustomTexts, addDroppedCustomMedia } from './CustomBoard';
 
@@ -30,9 +31,10 @@ export function One(props: Props) {
   // A custom board draws its own text layers; any other asset has them over it.
   const texts = props.asset.custom ? [] : api.edits.customText?.[props.asset.id] ?? [];
   const files = useContext(BriefFiles);
-  // The brief's files dealt into the slots (briefFeed).
-  const feed = useMemo(() => files?.files.length ? briefFeed(api.library, files.files, files.order, props.asset.id, files.reads, files.assign, files.photoOrder, files.gifAssign) : null,
-    [files, api.library, props.asset.id]);
+  // The brief's files dealt into the slots (briefFeed). (A PLP card's files: dealt as its desktop card is, so the file
+  // and the mock show one picture.)
+  const feed = useMemo(() => files?.files.length ? briefFeed(api.library, files.files, files.order, props.asset.format === 'plp-card-files' ? plpDesktopOf(props.asset.id) : props.asset.id, files.reads, files.assign, files.photoOrder, files.gifAssign) : null,
+    [files, api.library, props.asset.id, props.asset.format]);
   const base = <FeedCtx.Provider value={feed}><SuggestedImage.Provider value={matchImage(props.asset, api.library)}>
     <OneBase {...props} />
   </SuggestedImage.Provider></FeedCtx.Provider>;

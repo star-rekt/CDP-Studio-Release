@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { fileFor } from './gif/files.ts';
 import { ask, firstJson } from './claude.ts';
 import { DATA, ROOT } from './paths.ts';
+import { cleanCampaignNames } from '../src/model/productName.ts';
 
 /** sharp, from the desktop app's own native modules (SAC_STUDIO_NATIVE) -- the content clone the installed app runs from
  *  has no node_modules, so a plain import stops the server before the app opens -- else the project's, as export.ts. */
@@ -88,15 +89,16 @@ export async function understandCampaign(x: CampaignIn): Promise<{ key: string; 
   // another file, read afresh.)
   const key = createHash('sha256').update(PROMPT(x, [])).update(x.files.map(f => `${f.id}:${f.file}`).join('\n')).digest('hex').slice(0, 20);
   const json = join(DIR, `${key}.json`), mdPath = join(DIR, `${key}.md`);
-  try { const c = JSON.parse(await readFile(json, 'utf8')) as Campaign; return { key, campaign: c, md: await readFile(mdPath, 'utf8'), calls: 0 }; } catch { /* not yet */ }
+  try { const c = cleanCampaignNames(JSON.parse(await readFile(json, 'utf8')) as Campaign); return { key, campaign: c, md: toMarkdown(c, x), calls: 0 }; } catch { /* not yet */ }
   const sheetDir = join(DIR, `${key}-sheets`); await mkdir(sheetDir, { recursive: true });
   const sheets = await contactSheets(x.files, sheetDir);
   // (A brief is untrusted text: Read only the contact sheets made for it -- nothing else on this machine -- and the web
   // for its products' pages.)
   const r = await ask(PROMPT(x, sheets), `Read(/${sheetDir}/**),WebSearch,WebFetch`, 120, 40 * 60_000);
   if (!r.ok) return { key, error: r.error, calls: 1 };
-  const campaign = firstJson<Campaign>(r.text);
-  if (!campaign) return { key, error: 'no document in the reply', calls: 1 };
+  const campaign0 = firstJson<Campaign>(r.text);
+  if (!campaign0) return { key, error: 'no document in the reply', calls: 1 };
+  const campaign = cleanCampaignNames(campaign0);
   const md = toMarkdown(campaign, x);
   await writeFile(json, JSON.stringify(campaign, null, 1)); await writeFile(mdPath, md);
   return { key, campaign, md, calls: 1 };

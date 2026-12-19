@@ -4,6 +4,7 @@
  *  inside a contenteditable is how you select text, and taking that away makes
  *  the field useless for the thing it is mainly for. */
 import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { useHeld } from './useHeld';
 import { useEdits, textOf, moveOf, sizeOf, paintOf, picOf } from './store';
 import type { Contract } from '../model/textContracts';
 
@@ -43,7 +44,9 @@ export const canvasZoom = (element: Element) => {
   return scaler ? Number.parseFloat(getComputedStyle(scaler).zoom) || 1 : 1;
 };
 
-export function Editable({ id, children, style, as = 'div', fit }: {
+export function Editable({ id, children, style, as = 'div', fit, still }: {
+  /** The words stay put in their button: a stored move of their own is ignored, and Alt-drag is the button's (CdpMove). */
+  still?: boolean;
   id: string; children: string; style?: CSSProperties; as?: 'div' | 'span' | 'h1' | 'h2' | 'p';
   /** The text contract this run's size came from (fitText / measureAndFit),
    *  so Copy fit can report how much text it holds. */
@@ -51,7 +54,7 @@ export function Editable({ id, children, style, as = 'div', fit }: {
 }) {
   const api = useEdits();
   const ref = useRef<HTMLElement>(null);
-  const mv = moveOf(api.edits, id);
+  const mv = still ? { dx: 0, dy: 0 } : moveOf(api.edits, id);
   const sc = sizeOf(api.edits, id);
   const value = textOf(api.edits, id, children);
   const on = api.mode === 'edit';
@@ -66,7 +69,7 @@ export function Editable({ id, children, style, as = 'div', fit }: {
   if (paint.fg) st.color = paint.fg;
   // (Dark words drop a shadow that was there for light ones: black type in a dark haze reads muddy.)
   if (paint.fg && st.textShadow && isDark(paint.fg)) st.textShadow = 'none';
-  if (paint.bg) st.background = paint.bg;
+  if (paint.bg) { st.background = paint.bg; if (paint.pad) st.boxShadow = `0 0 0 ${paint.pad}px ${paint.bg}`; }
   if (sc !== 1) {
     if (typeof st.fontSize === 'number') st.fontSize = Math.round(st.fontSize * sc);
     if (typeof st.lineHeight === 'string' && st.lineHeight.endsWith('px'))
@@ -74,7 +77,7 @@ export function Editable({ id, children, style, as = 'div', fit }: {
   }
 
   const drag = (e: React.MouseEvent) => {
-    if (!on || !(e.altKey || e.shiftKey || e.metaKey)) return;
+    if (still || !on || !(e.altKey || e.shiftKey || e.metaKey)) return;
     e.preventDefault(); e.stopPropagation();
     const x0 = e.clientX, y0 = e.clientY, { dx, dy } = mv;
     const zoom = canvasZoom(e.currentTarget);
@@ -144,9 +147,12 @@ export function Ground({ id, style, className, children, ...rest }: {
   const picked = api.selected === id;
   const grouped = api.selectedGroup.includes(id);
 
+  // (Scaled, it holds still where it sits: a centred panel stays centred -- useHeld.)
+  const { ref: held, held: stays } = useHeld<HTMLDivElement>(sc, style, /rotate|scaleX|scaleY/.test(style?.transform ?? ''));
   const sized = sc === 1 ? null : {
     width: typeof style?.width === 'number' ? style.width * sc : style?.width,
     height: typeof style?.height === 'number' ? style.height * sc : style?.height,
+    ...stays,
   };
   const moved = (mv.dx || mv.dy)
     ? [`translate(${mv.dx}px, ${mv.dy}px)`, style?.transform].filter(Boolean).join(' ')
@@ -164,9 +170,9 @@ export function Ground({ id, style, className, children, ...rest }: {
   };
 
   return (
-    <div {...rest} data-id={id} className={[className, 'gr', on && 'on', picked && 'picked',
+    <div {...rest} ref={held} data-id={id} className={[className, 'gr', on && 'on', picked && 'picked',
         grouped && 'in-group'].filter(Boolean).join(' ')}
-      style={{ pointerEvents: 'auto', ...style, ...sized, transform: moved, ...(paint.bg ? { background: paint.bg } : null),
+      style={{ pointerEvents: 'auto', ...style, ...sized, transform: moved, ...(paint.bg ? { background: paint.bg, ...(paint.pad ? { boxShadow: `0 0 0 ${paint.pad}px ${paint.bg}` } : null) } : null),
         ...(texture ? { backgroundImage: `url(${texture})`, backgroundSize: 'cover',
                          backgroundPosition: 'center' } : null) }}
       onMouseDown={drag}

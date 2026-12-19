@@ -28,7 +28,7 @@ export type CdpBrief = {
   /** BC (Backcountry) or CC (Competitive Cyclist). */
   site: 'BC' | 'CC' | '';
   /** What's asked for, in CDP Studio's formats. */
-  deliverables: { format: string; count: number; evidence: string }[];
+  deliverables: { format: string; count: number; evidence: string; note?: string }[];
   /** What its WHERE ticks, in formats -- and whether it ticks "Other" (described elsewhere): what an asset found only by
    *  Claude's reading must be among to be made (Studio Create). Undefined when the brief has no WHERE. */
   where?: { formats: string[]; other: boolean };
@@ -146,15 +146,29 @@ const KINDS: { re: RegExp; formats: string[]; name: string }[] = [
   { re: /^(?:text|tex)\s+banners?\b/i, formats: ['text-banner', 'text-banner-mobile'], name: 'Text Banner' },
 ];
 
+/** Numbers in a deliverable's words that are not counts: aspect ratios and sizes ("9:16", "1080x1920"), prices,
+ *  percentages, dates ("3 vertical 9:16 frames" read as 16 stories). */
+const NOT_COUNTS = /\b\d+\s*[:x×]\s*\d+\b|\$\s*\d[\d,.]*|\b\d[\d,.]*\s*(?:%|px\b)|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/gi;
+/** The most of one deliverable a brief plausibly asks for: a reading above it is a misread, not an ask. */
+const MOST = 10;
+
 /** How many a piece asks for: "x2", "2x", "Email: x1", "1 HP card", "1 set, 3 frames". */
 function countOf(text: string, story: boolean): number {
+  const t = text.replace(NOT_COUNTS, ' ');
   if (story) {
-    const frames = /(\d+)\s*(?:vertical\s+)?(?:slides?|frames?)\b/i.exec(text) ?? /\bx\s*(\d+)\s*(?:slides?|frames?)/i.exec(text);
-    const sets = /(\d+)\s*sets?\b/i.exec(text);
+    const frames = /(\d+)\s*(?:vertical\s+)?(?:slides?|frames?)\b/i.exec(t) ?? /\bx\s*(\d+)\s*(?:slides?|frames?)/i.exec(t);
+    const sets = /(\d+)\s*sets?\b/i.exec(t);
     return Math.min(20, (frames ? Number(frames[1]) : 3) * (sets ? Number(sets[1]) : 1));
   }
-  const n = /^(\d+)\s+\D/.exec(text) ?? /\bx\s*(\d+)\b|\b(\d+)\s*x\b|:\s*x?\s*(\d+)\b/i.exec(text);
+  const n = /^(\d+)\s+\D/.exec(t) ?? /\bx\s*(\d+)\b|\b(\d+)\s*x\b|:\s*x?\s*(\d+)\b/i.exec(t);
   return n ? Math.max(1, Math.min(20, Number(n[1] ?? n[2] ?? n[3]))) : 1;
+}
+
+/** The count a piece asks for, held to MOST: an extreme reading falls back to the default (a story's 3 frames, else 1)
+ *  with a note for the report, so a misread never builds a pile of assets. */
+export function askedCount(text: string, story: boolean, nth = 0): { count: number; note?: string } {
+  const read = Math.max(countOf(text, story), nth), fallback = story ? 3 : 1;
+  return read > MOST ? { count: fallback, note: `read as ${read}, more than ${MOST}: ${fallback} made, check the brief` } : { count: read };
 }
 
 /** The deliverables a block names. A line can name several ("CPLP x1, HP Card
@@ -163,7 +177,7 @@ function countOf(text: string, story: boolean): number {
  *  is cut into pieces, a piece naming a deliverable starts one, and the pieces
  *  after it are its details. "No IG Story" names nothing. */
 function deliverablesIn(block: string) {
-  const found = new Map<string, { format: string; count: number; evidence: string }>();
+  const found = new Map<string, { format: string; count: number; evidence: string; note?: string }>();
   for (const raw of block.split('\n')) {
     const segments: { kind: (typeof KINDS)[number]; text: string }[] = [];
     // A "no" (or "not", "N/A", "without") covers the rest of its sentence: "No brand page, HP card, PLP card or video"
@@ -185,13 +199,14 @@ function deliverablesIn(block: string) {
     for (const { kind, text } of segments) {
       // A numbered send ("Email 3 (Travel) - Jan 26") means at least that many: three listed one per line are three.
       const nth = /^(?:primary\s+)?e-?mail\s+#?(\d{1,2})\b(?!\s*[x×%])/i.exec(text.replace(/^\d+\s+/, ''))?.[1];
-      const story = kind.formats[0] === 'paid-social-story', count = Math.max(countOf(text, story), nth ? Number(nth) : 0);
+      const story = kind.formats[0] === 'paid-social-story', { count, note } = askedCount(text, story, nth ? Number(nth) : 0);
       // A story brings the paid set with it (the user, 2026-11-11): one of each size beside its frames.
       for (const format of kind.formats) {
-        const n = story && format !== 'paid-social-story' ? 1 : count;
+        const own = !story || format === 'paid-social-story', n = own ? count : 1;
         const had = found.get(format);
         // The same thing named twice (the list, then its details) is one ask.
-        found.set(format, { format, count: Math.max(had?.count ?? 0, n), evidence: had?.evidence ?? text.slice(0, 160) });
+        found.set(format, { format, count: Math.max(had?.count ?? 0, n), evidence: had?.evidence ?? text.slice(0, 160),
+          ...(own && note ? { note } : had?.note ? { note: had.note } : {}) });
       }
     }
   }

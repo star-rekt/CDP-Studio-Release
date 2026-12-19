@@ -83,6 +83,9 @@ export type SheetAsset = {
  *  id; any other key gives it ids of its own (a section from another design,
  *  or a second copy), so its edits are its own. Off: hidden, kept with its edits. */
 export type EmailPart = { design: string; section: number; key: string; off?: true;
+  /** Hidden by the composition (a product shown in another row, a product with no pictures), not by the designer: it is
+   *  worked out again at every restyle, where a section the designer hid stays hidden. */
+  auto?: true;
   /** Its title bar's words from the brief (a section's header), over the board's. */
   heading?: string;
   /** The brief product a product row is for (its SKU, else its name): set by the fill, kept when it's restyled. */
@@ -120,9 +123,16 @@ export type Sheet = {
   /** A CDP email's picture edits for a design it was changed away from (`<asset>@<design>`): back when it's picked
    *  again (cdpFill.ts `carryDesignPictures`). */
   designStash?: Record<string, { pic: Record<string, import('../edit/store').Pic>; gif: Record<string, import('../gif/recipe').GifRecipe> }>;
-  /** The first pass's colour check (studio/contrastPass.ts): the assets still to measure, set by Create; gone when done. */
+  /** The colour check (studio/contrastPass.ts): each asset's `sigsOf` when it was last measured. */
+  contrastSeen?: Record<string, string>;
+  /** The colours it wrote, by line ('' for a line the designer took over since): never written over again. */
+  contrastAuto?: Record<string, string>;
+  /** The assets that draw each line shared by several (the paid sizes' words): measured together. */
+  contrastDrawers?: Record<string, string[]>;
+  /** Each asset's verdicts on the words it shares with others, by line: what the shared colour and panel are settled on. */
+  contrastShared?: Record<string, Record<string, import('../studio/contrastPass').Verdict>>;
+  /** The first pass's earlier lists (dropped when the check next finishes). */
   contrastPending?: string[];
-  /** Its votes for words shared by several assets: the colour every one measured so far agrees on, '' where they don't. */
   contrastVotes?: Record<string, string>;
   /** The order the feed deals lifestyle photos in: those the fill didn't place first (so the email's hero isn't every social's). */
   photoOrder?: string[];

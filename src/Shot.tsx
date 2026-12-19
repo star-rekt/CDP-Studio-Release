@@ -23,7 +23,7 @@ import { placeOn, safeBox } from './model/safe';
 import { toSvg } from './render/toSvg';
 import { toLayers } from './render/toLayers';
 import { GifTime } from './gif/GifSlot';
-import { BriefFiles } from './edit/feed';
+import { AssetVariants, BriefFiles } from './edit/feed';
 import type { Sheet } from './sheet/types';
 import { listUserMedia, type UserMedia } from './model/userMedia';
 
@@ -124,9 +124,9 @@ export default function Shot({ id, session }: { id: string; session: string }) {
         <div style={{ width: asset.size[0], background: '#fff' }}
              data-band={band ? `${band.x},${band.y},${band.w},${band.h}` : ''}
              data-band-why={zone ? placeOn(zone).why : ''}>
-          <BriefFiles.Provider value={sheet.media?.length ? { files: sheet.media, order: sheet.assets.map(x => x.id), reads: sheet.reads, assign: sheet.assign, gifAssign: sheet.gifAssign, photoOrder: sheet.photoOrder } : null}>
+          <AssetVariants.Provider value={Object.fromEntries(sheet.assets.map(x => [x.id, x.variant]))}><BriefFiles.Provider value={sheet.media?.length ? { files: sheet.media, order: sheet.assets.map(x => x.id), reads: sheet.reads, assign: sheet.assign, gifAssign: sheet.gifAssign, photoOrder: sheet.photoOrder } : null}>
             <One asset={asset} doc={doc} template={template} outlook={outlook} />
-          </BriefFiles.Provider>
+          </BriefFiles.Provider></AssetVariants.Provider>
         </div>
       </GifTime.Provider>
     </Ctx.Provider>

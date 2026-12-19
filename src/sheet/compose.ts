@@ -9,12 +9,13 @@ import type { Sheet, EmailPart, HandPic } from './types';
 import type { UserMedia } from '../model/userMedia';
 import type { Campaign } from '../../server/campaign';
 import { DESIGNS } from '../render/templates/cdp-campaigns/designs';
-import { cdpDesign, cdpOwnParts, cdpSectionOf, cdpSections } from '../render/templates/cdp-campaigns/sections';
-import { describeSection } from '../render/templates/cdp-campaigns/understand';
+import { cdpDesign, cdpGroupOf, cdpOwnParts, cdpSectionOf, cdpSections, isButtonField } from '../render/templates/cdp-campaigns/sections';
+import { describeSection, houseWords, textRolesOf } from '../render/templates/cdp-campaigns/understand';
 import { containersOf, designsOf, resolve, type ContainerKind } from './contracts';
 import { CODED } from '../render/templates/cdp-campaigns/codedTemplates';
 import { HP_SIZES, PAID_SIZES, paidRoot } from '../render/templates/cdp-campaigns/cplpIds';
-import { pictureSlots, storyButton } from './cdpFill';
+import { pictureSlots, storyButton, blockButtons, BRANDS, buttonsIn, rowButtonCount, genderWord } from './cdpFill';
+import { applyGuide } from './copyGuidePass';
 import { keepsNames, nameCore } from '../model/copyGuide';
 
 /** A line of words: a reference to the brief's or a product page's own (c3, p0.name, p0.line, p0.f2, brand,
@@ -63,16 +64,20 @@ function readStyleLibrary(): { id: string; kind: BlockKind; design: string }[] {
 }
 
 /** An email design's style for each block: its own section for that kind of block (a design with two product-row
- *  styles alternates them); a kind it has none of -- or none that can show the block's words -- keeps the block's
- *  current style. */
-export function stylesFor(design: string, blocks: Block[], current: Record<string, string>): Record<string, string> {
-  const lib = styleLibrary().filter(s => s.design === design);
+ *  styles alternates them); a kind it has none of -- or none that can show the block's words -- takes the block's
+ *  current style if that fits, else any design's style that does. */
+export function stylesFor(design: string, blocks: Block[], current: Record<string, string>, c?: Campaign): Record<string, string> {
+  const lib = styleLibrary();
   const seen: Record<string, number> = {};
-  return Object.fromEntries(blocks.map(b => {
-    // (Only a style that can show the block's essential words: one that can't -- a header of pictures only -- leaves the
-    // block in its current style.)
-    const mine = lib.filter(s => s.kind === b.kind && canHold(s.id, b)), n = seen[b.kind] = (seen[b.kind] ?? -1) + 1;
-    return [b.id, mine.length ? mine[n % mine.length].id : current[b.id]];
+  return Object.fromEntries(blocks.map(b0 => {
+    // (Only a style that can show the block's words: one that can't -- a header of pictures only, a sale banner for a block
+    // with no offer, boxes a sentence would be cut up in -- is never chosen.)
+    // (A product row's only in a style its product's genders want -- where no style has that many buttons, any that can show it.)
+    const b = effective(b0, c), any = lib.filter(s => s.kind === b.kind && canHold(s.id, b, c)), right = any.filter(s => rowStyleFits(s.id, b0, c));
+    const fits = right.length ? right : any;
+    const mine = fits.filter(s => s.design === design), n = seen[b.kind] = (seen[b.kind] ?? -1) + 1;
+    const kept = fits.find(s => s.id === current[b.id]);
+    return [b.id, mine.length ? mine[n % mine.length].id : kept?.id ?? fits[0]?.id ?? current[b.id]];
   }));
 }
 
@@ -106,6 +111,9 @@ function handPut(id: string, containers: ReturnType<typeof containersOf>, hand: 
 /** How many times each photo is placed, by the plan it's placed in. */
 const counts = new WeakMap<Set<number>, Map<number, number>>();
 const PICS = new Set<ContainerKind>(['background-photo', 'photo', 'product-shot', 'product-cutout', 'gif-family', 'gif-product', 'gif-photos', 'logo']);
+/** (The user, 2026-12-18.) A product row for a product the campaign has no product shot of takes that product's own
+ *  lifestyle photos in its picture slots, rather than showing blank (and being turned off). */
+export const ROW_TAKES_OWN_LIFESTYLE = true;
 const natural = (k: ContainerKind): string => k === 'product-name' ? 'headline' : k === 'product-line' ? 'line' : k;
 /** Where a role's words go when a style has no slot for that role: the nearest slot left empty. */
 const NEAREST: Record<string, string[]> = { headline: ['line', 'eyebrow', 'paragraph'], line: ['paragraph', 'eyebrow'], paragraph: ['line'], eyebrow: ['line'], button: [] };
@@ -114,12 +122,74 @@ const textOf = (b: Block): Block['text'] => { const t = (b.text ?? {}) as Block[
 /** The words a block can't be shown without: a header's headline, a product's name, the body copy, a banner's line. */
 const ESSENTIAL: Record<BlockKind, string[]> = { header: ['headline'], 'product-row': ['headline'], 'product-spec': ['headline'], 'body-copy': ['paragraph', 'line'],
   banner: ['headline', 'line', 'paragraph', 'eyebrow'], 'product-grid': [], button: ['button'] };
-/** Whether a style can show a block's essential words (in their own slot, or the nearest). */
-export function canHold(style: string, b: Block): boolean {
+/** A banner block that is a brief product's story (its headline names a product, or it carries one) is a product row's
+ *  block: only a product row's styles show it (the user, 2026-12-18: a product story never goes in a promo banner). */
+export function effective(b: Block, c?: Campaign): Block {
+  if (b.kind !== 'banner') return b;
+  // (A block's product is null in the file where it has none.)
+  const product: number | undefined = b.product ?? (c ? namedProducts(b, c)[0] : undefined);
+  return product === undefined ? b : { ...b, kind: 'product-row', product };
+}
+/** The campaign's products a block's headline names ("Hooded Jacket" is a men's and a women's): the one with pictures
+ *  the campaign may use first, then the longest name. */
+function namedProducts(b: Block, c: Campaign): number[] {
+  const head = textOf(b).headline?.[0], say = head === undefined ? '' : typeof head === 'string' ? resolve(c, head).text ?? '' : head.text;
+  const at = ` ${nameCore(say)} `;
+  const files = (i: number) => (c.files ?? []).some(f => f.product === i && !f.offCampaign && !barred(f));
+  return (c.products ?? []).map((p, i) => ({ i, core: nameCore(p.name ?? '', String(c.brand?.name ?? '')) })).filter(x => x.core && at.includes(` ${x.core} `))
+    .sort((x, y) => +files(y.i) - +files(x.i) || y.core.length - x.core.length).map(x => x.i);
+}
+/** A product row block's style by its product (cdpFill rowButtonCount, the user's 2026-12-19 rule): as many buttons as
+ *  its product's genders want -- the genders its SKUs record: the one SKU the plan gave it, else every SKU its headline
+ *  names (a men's and a women's of one name are the pair). Any other block: any style. */
+export function rowStyleFits(style: string, b0: Block, c?: Campaign): boolean {
+  if (!c || effective(b0, c).kind !== 'product-row') return true;
+  const skus = b0.product !== undefined && b0.product !== null ? [b0.product] : namedProducts(b0, c);
+  const genders = new Set(skus.map(i => genderWord(c.products?.[i]?.gender)).filter(Boolean));
+  return buttonsIn(partOf(style)) === rowButtonCount(genders);
+}
+/** Whether a text container can hold the words: its slot map's characters (a tenth over at most) and its box -- the words
+ *  wrapped in the box's width at the smallest size the fit steps down to (80%) must stay in the box's lines, no word wider
+ *  than the box, and never a sentence cut up one word to a line. */
+export function boxHolds(style: string, x: { slot: string; kind?: string }, words: string, soft = false): boolean {
+  const sl = (cdpDesign(partOf(style).design)?.slots ?? []).find(o => o.id === x.slot);
+  if (!sl) return true;
+  // (A product's name is never shortened: where its box is short of room it steps the type down and wraps -- so it
+  // is held to its width, not its characters or lines.)
+  const name = x.kind === 'product-name';
+  // (`soft`: the characters and lines a box was given -- the fit steps the type down and wraps past them; only what would
+  // truly break is held to: a word wider than the box, a sentence in one-word columns.)
+  if (!soft && !name && sl.max && words.length > sl.max * 1.1) return false;
+  const [, , w, h] = sl.box, size = (sl.size ?? 0) * 0.8;
+  if (!size || !w || !h) return true;
+  const cw = size * (words === words.toUpperCase() ? 0.62 : 0.52), room = Math.max(1, Math.floor(w / cw));
+  const list = words.trim().split(/\s+/);
+  if (list.some(x => x.length > room)) return false;
+  let lines = 1, at = 0;
+  for (const word of list) { if (at && at + 1 + word.length > room) { lines++; at = word.length; } else at += (at ? 1 : 0) + word.length; }
+  if (!soft && !name && lines > Math.max(1, Math.floor(h / (size * 1.15) + 0.15))) return false;
+  return !(list.length >= 3 && lines >= 3 && list.length / lines <= 1.3);
+}
+/** Whether a style can show a block: its essential words (in their own slot, or the nearest); an offer box only for a
+ *  block that has an offer; every box the block's words go into holds them (boxHolds); one text never in two boxes (but
+ *  buttons'). Without the campaign (c) only the first. By default only what would truly break counts against a style
+ *  (`exact`: also the characters and lines each box was given, which the fit wraps and steps down past). */
+export function canHold(style: string, b: Block, c?: Campaign, exact = false): boolean {
   const t = textOf(b) as Record<string, Words[] | undefined>, need = ESSENTIAL[b.kind].filter(r => t[r]?.length);
-  if (!need.length) return true;
-  const roles = new Set(containersOf(partOf(style)).filter(x => x.kind !== 'house' && !PICS.has(x.kind)).map(x => natural(x.kind)));
-  return need.some(r => roles.has(r) || NEAREST[r]?.some(k => roles.has(k)));
+  const all = containersOf(partOf(style)), texts = all.filter(x => x.kind !== 'house' && !PICS.has(x.kind) && x.kind !== 'texture');
+  const roles = new Set(texts.map(x => natural(x.kind)));
+  if (need.length && !need.some(r => roles.has(r) || NEAREST[r]?.some(k => roles.has(k)))) return false;
+  if (!c) return true;
+  if (texts.some(x => x.kind === 'offer') && !t.offer?.length) return false;
+  const f = fitTo(c, b, texts, new Set<number>()), said = new Set<string>();
+  for (const x of texts) {
+    const words = (f.text[x.slot]?.shown ?? '').replace(/\s+/g, ' ').trim();
+    if (!words || /^\[Feature \d+\]$/.test(words)) continue;
+    if (x.kind !== 'button') { if (said.has(words.toLowerCase())) return false; said.add(words.toLowerCase()); }
+    // (A hero's words are held to its boxes' characters and lines: wrapped past them they run into its logo and pictures.)
+    if (!boxHolds(style, x, words, !exact && b.kind !== 'header')) return false;
+  }
+  return true;
 }
 /** A block in a style: what each of the style's containers shows. Words by role, the longest version that fits; pictures
  *  by kind, none placed twice in the email (`used`); a container the block has nothing for, empty. */
@@ -152,7 +222,9 @@ export function fitTo(c: Campaign, block: Block, containers: ReturnType<typeof c
   const b = { ...block, pics: block.pics ?? {}, text: textOf(block) };
   const text: Record<string, { shown: string; brief?: string; claude?: string }> = {};
   const pics: Record<string, number> = {}, gif: Record<string, number[]> = {}, empty: string[] = [];
-  const say = (w: Words) => typeof w === 'string' ? resolve(c, w).text ?? '' : w.text;
+  // (A product's name is the one title the campaign sets all its products' names in -- never a version of it: a version
+  // is the same name with a brand, a year or another case in front of one product and not the next.)
+  const say = (w: Words) => typeof w === 'string' ? resolve(c, w).text ?? '' : /^p\d+\.name$/.test(w.from) ? resolve(c, w.from).text ?? w.text : w.text;
   const briefOf = (list: Words[]) => list.map(w => typeof w === 'string' ? w : w.from).find(r => r && !r.includes(' '));
   // A product's name is never shortened (the user, 2026-12-11): a shorter version of a line that drops words of a name
   // its source carries ("StretchDown™ Hooded Jacket" as "StretchDown™") is no version -- a style with less room steps
@@ -160,7 +232,9 @@ export function fitTo(c: Campaign, block: Block, containers: ReturnType<typeof c
   const cores = (c.products ?? []).map(p => nameCore(p.name ?? '', String(c.brand?.name ?? ''))).filter(Boolean);
   const whole = (w: Words) => typeof w === 'string' || keepsNames(resolve(c, w.from).text ?? '', w.text, cores);
   const pick = (list: Words[] | undefined, room?: number, role?: string) => {
-    if (role && override[role] !== undefined) return { shown: override[role] };
+    // (Words typed by hand are kept -- unless they cut a product's name the line carries: an old restyle left "StretchDown" for
+    // "StretchDown™ Light Jacket & Pant" as if typed, and a name is never cut.)
+    if (role && override[role] !== undefined && (!list?.length || keepsNames(say(list[0]), override[role], cores))) return { shown: override[role] };
     if (!list?.length) return { shown: '' };
     // (Every version shortened past a name: the line its versions came from.)
     const kept = list.filter(whole), use: Words[] = kept.length ? kept : [...new Set(list.map(w => typeof w === 'string' ? w : w.from))];
@@ -228,6 +302,8 @@ export function fitTo(c: Campaign, block: Block, containers: ReturnType<typeof c
     .sort((x, y) => rank(x) - rank(y)).map(f => f.n);
   const rank = (f: NonNullable<Campaign['files']>[number]) => f.n === c.products?.[f.product ?? -1]?.main ? 0 : /whole/i.test(f.view ?? '') ? 1 : /detail/i.test(f.view ?? '') ? 3 : 2;
   const productOf = b.product ?? opts.hero;
+  // A product row or spec for a product: its pictures are that product's own files -- shots, else (or after them) its own lifestyle photos.
+  const ownRow = ROW_TAKES_OWN_LIFESTYLE && (b.kind === 'product-row' || b.kind === 'product-spec') && b.product !== undefined;
   const gridQueue = (b.products ?? []).map(i => shotsOf(i)[0]).filter((n): n is number => n !== undefined);
   /** A product slot: a row's or a spec's its product's own shot (one SKU); a grid's the next product's main; any other
    *  the block's product's, else the campaign's lead product's. Never twice in one block while it has another. */
@@ -236,7 +312,14 @@ export function fitTo(c: Campaign, block: Block, containers: ReturnType<typeof c
     const one = (b.kind === 'product-row' || b.kind === 'product-spec') && b.product !== undefined;
     const cands = [...new Set(pool)].filter(n => isShot(n) && !fileOf(n)?.offCampaign && !barred(fileOf(n))
       && (!one || fileOf(n)?.product === b.product));
-    const n = cands.find(x => !here.has(x)) ?? cands[0];
+    let n = cands.find(x => !here.has(x));
+    // (A row for a product with no product shot at all: the product's own lifestyle photos (the user, 2026-12-18). A product
+    // that has shots keeps a shot in its product slot, even one its GIF shows too: a product slot is never a lifestyle.)
+    if (n === undefined && ownRow && !cands.length) {
+      n = ownLife.find(x => isLife(x) && allowed.has(x) && !here.has(x) && !opts.blocked?.has(x));
+      if (n !== undefined) { used.add(n); count.set(n, (count.get(n) ?? 0) + 1); }
+    }
+    n ??= cands[0];
     if (n !== undefined) here.add(n); return n;
   };
   /** A GIF: the header's one family's main shots (each product once), a product's its own shots (its main first), a
@@ -253,13 +336,18 @@ export function fitTo(c: Campaign, block: Block, containers: ReturnType<typeof c
     && new Set(f.map(n => fileOf(n)?.product)).size === f.length && !f.some(n => /detail/i.test(fileOf(n)?.view ?? ''));
   const gifOf = (kind: ContainerKind) => {
     const L = kind === 'gif-family' ? (okFamily(b.pics.gif ?? []) ? b.pics.gif! : familyFrames())
-      : kind === 'gif-product' ? [...new Set([...(b.pics.gif ?? []).filter(n => isShot(n) && fileOf(n)?.product === productOf), ...shotsOf(productOf)])]
+      : kind === 'gif-product' ? (g => g.length >= 2 || !ROW_TAKES_OWN_LIFESTYLE || b.product === undefined ? g : [...g, ...ownLife.filter(n => isLife(n) && allowed.has(n) && !opts.blocked?.has(n))])(
+        [...new Set([...(b.pics.gif ?? []).filter(n => isShot(n) && fileOf(n)?.product === productOf), ...shotsOf(productOf)])])
       : [...new Set(photosFor(b.pics.photos))].filter(n => isLife(n) && allowed.has(n) && !opts.blocked?.has(n));
-    for (let k = Math.min(6, L.length); k >= 2; k--) for (let i = 0; i + k <= L.length; i++) {
+    // (A row's GIF leaves the product's other files to its stills: no picture twice in a row while it has others.)
+    const stills = ownRow && kind === 'gif-product' ? containers.filter(x => ['product-shot', 'product-cutout', 'photo'].includes(x.kind)).length : 0;
+    const most = Math.min(6, Math.max(2, L.length - stills));
+    const mark = (f: number[]) => { if (ownRow) for (const n of f) here.add(n); return f; };
+    for (let k = most; k >= 2; k--) for (let i = 0; i + k <= L.length; i++) {
       const f = L.slice(i, i + k), sig = [...f].sort().join('|');
-      if (!opts.gifs?.has(sig)) { opts.gifs?.add(sig); return f; }
+      if (!opts.gifs?.has(sig)) { opts.gifs?.add(sig); return mark(f); }
     }
-    return L.length >= 2 ? L.slice(0, 6) : undefined;
+    return L.length >= 2 ? mark(L.slice(0, most)) : undefined;
   };
   // Each text slot's role -- and where a style has no slot for one of the block's roles, that role takes the nearest
   // slot left empty (a headline a line's or an eyebrow's, a line a paragraph's): a restyle never drops the block's words.
@@ -276,9 +364,12 @@ export function fitTo(c: Campaign, block: Block, containers: ReturnType<typeof c
     if (PICS.has(x.kind)) {
       if (x.kind === 'logo') continue; // (the template draws the brand's logo)
       const ratio = opts.ratio?.[x.slot] ?? x.ratio;
-      const n = x.kind === 'background-photo' ? takePhoto(photosFor(b.pics.background ?? b.pics.photos), ratio)
-        : x.kind === 'photo' ? takePhoto(photosFor(b.pics.photos ?? b.pics.background), ratio)
-        : x.kind === 'product-shot' || x.kind === 'product-cutout' ? takeShot(b.pics.shots) : undefined;
+      // (A product row's photos: its product's own when it has any; the block's listed ones are the story's, not the product's.)
+      const ownOnly = ownRow && ownLife.length > 0;
+      const n = x.kind === 'background-photo' ? takePhoto(ownOnly ? ownLife : photosFor(b.pics.background ?? b.pics.photos), ratio)
+        : x.kind === 'photo' ? takePhoto(ownOnly ? ownLife : photosFor(b.pics.photos ?? b.pics.background), ratio)
+        : x.kind === 'product-shot' || x.kind === 'product-cutout' ? takeShot(b.pics.shots)
+          ?? (ownRow ? takePhoto(ownLife, ratio) : undefined) : undefined;
       if (x.kind.startsWith('gif-')) { const f = gifOf(x.kind); if (f) gif[x.slot] = f; else empty.push(x.slot); }
       else if (n !== undefined) pics[x.slot] = n; else empty.push(x.slot);
       continue;
@@ -311,7 +402,8 @@ function checkOne(c: Composition, doc: Campaign, formats: Record<string, string>
   for (const b of c.blocks ?? []) {
     const s = c.styles?.[b.id];
     if (!s || !lib.has(s)) out.push(`${b.id}: style "${s}" isn't in the library`);
-    else if (lib.get(s)!.kind !== b.kind) out.push(`${b.id}: a ${b.kind} block in a ${lib.get(s)!.kind} style (${s})`);
+    else if (lib.get(s)!.kind !== effective(b, doc).kind) out.push(`${b.id}: a ${effective(b, doc).kind} block in a ${lib.get(s)!.kind} style (${s})`);
+    else if (!canHold(s, effective(b, doc), doc)) out.push(`${b.id}: style ${s} can't hold its words (a box too small for them, an offer box with no offer, the same words twice)`);
     for (const n of b.pics?.background ?? []) if (!life(n)) out.push(`${b.id}: background #${n} isn't a lifestyle photo`);
     for (const n of b.pics?.photos ?? []) if (!life(n)) out.push(`${b.id}: photo #${n} isn't a lifestyle photo`);
     for (const n of b.pics?.shots ?? []) if (!shot(n)) out.push(`${b.id}: shot #${n} isn't a product shot`);
@@ -353,6 +445,110 @@ function checkOne(c: Composition, doc: Campaign, formats: Record<string, string>
   return out;
 }
 
+const nz = (x: string) => x.toLowerCase().replace(/[™®©]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Whether words are some email board's own sample copy (any design's), whatever the campaign. */
+let boards_: string | undefined;
+/** (A board's brand name stands as "*": a board's sentence with the campaign's brand written over its own is still the board's.) */
+const starred = (x: string, brand = '') => nz(x.replace(BRANDS, ' * ').replace(brand ? new RegExp(`\\b${brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'ig') : /$^/, ' * '));
+function isBoardWords(words: string, brand = ''): boolean {
+  boards_ ??= ` ${[...new Set(DESIGNS.filter(d => d.format === 'email-body' || d.format === 'email-section')
+    .flatMap(d => cdpSections(d.format === 'email-section' ? `section:${d.id}` : d.id).flatMap(s => (s.texts ?? []).map(t => starred(t.chars ?? '')))).filter(k => k.length >= 4))].join(' | ')} `;
+  const k = starred(words, brand);
+  return k.length >= 4 && boards_.includes(` ${k} `);
+}
+
+/** The brief product a hand-made row shows (its SKU, else its name), as an index in the campaign's products: by the SKU or
+ *  the whole name, else by the name alone where the row says no gender (the first such). A men's and a women's are two. */
+export function rowProductIndex(c: Campaign, product?: string): number {
+  if (!product) return -1;
+  const ps = c.products ?? [], key = nz(product), brand = String(c.brand?.name ?? '');
+  const exact = ps.findIndex(x => (x.sku && x.sku === product) || nz(x.name ?? '') === key);
+  if (exact >= 0) return exact;
+  const core = nameCore(product, brand), gender = (t: string) => /\bwomen'?s?\b/i.test(t) ? 'w' : /\bmen'?s?\b/i.test(t) ? 'm' : '';
+  const same = ps.map((x, i) => ({ i, x })).filter(o => nameCore(o.x.name ?? '', brand) === core);
+  return (same.find(o => gender(o.x.name ?? '') === gender(product)) ?? (gender(product) ? undefined : same[0]))?.i ?? -1;
+}
+
+/** A section the designer added that carries nothing of this campaign: no words of the brief's (the board's emptied) and no
+ *  picture of the campaign's in any of its picture slots -- only another brand's board art ("Shop All POC", the helmet
+ *  spec). Its indexes in the parts, to hide; the designer can turn it back on. */
+function hollowSections(sheet: Sheet, emailId: string, parts: EmailPart[], words: Record<string, string>, blockIds: Set<string>, assign: Record<string, string>, gifAssign: Record<string, string[]>): Set<number> {
+  const out = new Set<number>();
+  parts.forEach((p, i) => {
+    if (p.off || blockIds.has(p.key) || !p.key || ['nav', 'footer', 'notes', 'strip'].includes(cdpSectionOf(p)?.kind ?? '')) return;
+    const slots = pictureSlots(p); if (!slots.length) return;
+    const at = p.key ? `${emailId}~${p.key}` : emailId;
+    // (A spec's arrows and callouts with no callout of the brief's to point out: nothing to show.)
+    if (describeSection(p).role === 'product-spec' && !textRolesOf(p).some(r => r.role === 'callout' && (words[`${at}/${r.field}`] ?? r.chars).trim() && !houseWords((words[`${at}/${r.field}`] ?? r.chars).trim()))) { out.add(i); return; }
+    const said = (cdpSectionOf(p)?.texts ?? []).some(t => { const w = (words[`${at}/${t.field}`] ?? t.chars).trim(); return !!w && !houseWords(w); });
+    const own = slots.some(sl => assign[`${at}/${sl.id}`] || gifAssign[`${at}/${sl.id}`]?.length);
+    // (Its words all emptied -- a bar with no label, a title with none -- is nothing to show, pictures or not.)
+    if (!said && (!own || (cdpSectionOf(p)?.texts?.length ?? 0) > 0)) out.add(i);
+  });
+  return out;
+}
+
+/** An email has one closer: a Button section right after a banner or section that already has its button ("Shop All POC" and
+ *  then "SHOP ALL") is the second -- its index in the parts, to hide (the designer can turn it back on). Product rows, grids,
+ *  copy and the hero have buttons of their own that are not the closer. */
+function extraCloser(sheet: Sheet, emailId: string, parts: EmailPart[], words: Record<string, string>): number {
+  const tail = parts.map((p, i) => ({ p, i })).filter(x => !x.p.off && !['notes', 'nav', 'footer'].includes(cdpSectionOf(x.p)?.kind ?? ''));
+  const last = tail[tail.length - 1], prev = tail[tail.length - 2];
+  if (!last || !prev || describeSection(last.p).role !== 'button' || !['banner', 'sale-banner', 'split-banner', 'product-spec', 'button', 'section'].includes(describeSection(prev.p).role)) return -1;
+  const at = (p: EmailPart) => p.key ? `${emailId}~${p.key}` : emailId;
+  const shows = (p: EmailPart) => textRolesOf(p).some(r => r.role === 'button' && (words[`${at(p)}/${r.field}`] ?? sheet.edits?.text?.[`${at(p)}/${r.field}`] ?? r.chars).trim());
+  return shows(prev.p) ? last.i : -1;
+}
+
+/** The designer's own sections of an email (not the composition's blocks) with words that are another campaign's: the board's
+ *  sample copy nothing of the campaign's was written over ("SHOP THE ARCUS HELMET", a spec's callouts), or words already
+ *  written there that are some board's and not the brief's (a restyle once carried them, a brand's name swapped in a
+ *  sentence). They are emptied, the house's labels staying -- except a product row's line, which is its product's own line
+ *  from the brief. By text key. */
+export function foreignEdits(sheet: Sheet, email: Sheet['assets'][number], blockIds: Set<string>, fresh = false, done: Record<string, string> = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (fresh) return out;
+  const c = sheet.layout?.campaign, brand = String(c?.brand?.name ?? sheet.content?.brand ?? ''), corpus = ` ${nz(JSON.stringify([sheet.brief?.text, c, sheet.content]))} `;
+  for (const p of email.parts ?? []) {
+    if (blockIds.has(p.key) || ['nav', 'footer', 'notes', 'strip'].includes(cdpSectionOf(p)?.kind ?? '')) continue;
+    const at = p.key ? `${email.id}~${p.key}` : email.id;
+    // (A product row named for a product of the brief: that product's own line.)
+    const core = c ? nameCore(p.product ?? '', brand) : '', at_ = c && core && cdpGroupOf(p) === 'row'
+      ? (c.products ?? []).findIndex(x => { const k = nameCore(x.name ?? '', brand); return !!k && (k.includes(core) || core.includes(k)); }) : -1;
+    const own = c && at_ >= 0 ? fitTo(c, { id: 'own', kind: 'product-row', product: at_, text: { headline: [`p${at_}.name`], line: [`p${at_}.line`] }, pics: {} },
+      containersOf(p).filter(x => x.kind === 'product-line'), new Set<number>()).text : undefined;
+    for (const t of cdpSectionOf(p)?.texts ?? []) { const k = `${at}/${t.field}`, was = sheet.edits?.text?.[k];
+      if (done[k] !== undefined) continue;
+      const bad = was === undefined ? !!t.chars.trim() && !houseWords(t.chars) : !!was.trim() && !houseWords(was) && isBoardWords(was, brand) && !corpus.includes(` ${nz(was)} `);
+      // (A button holding another campaign's words keeps its button, with the house's label.)
+      if (bad) out[k] = own?.[t.field]?.shown ?? (t.role === 'cta' || isButtonField(t.field) ? 'Shop Now' : '');
+      else if (own?.[t.field] && !was?.trim() && own[t.field].shown) out[k] = own[t.field].shown;
+    }
+  }
+  return out;
+}
+
+/** A session as opened: an email with a composed block in a style that can't show it, another campaign's words in the
+ *  designer's own sections, or two closers is put right (the same rules as composing it again). */
+export async function repairLoaded(sheet: Sheet, library: () => Promise<UserMedia[]>): Promise<Sheet> {
+  if (sheet.templateId !== 'cdp_campaigns') return sheet;
+  let out = sheet;
+  for (const e of sheet.assets.filter(a => a.format === 'email-body')) {
+    const story = storyOf(out, e.id);
+    if (story && (e.parts ?? []).some(p => p.key && !p.off && !styleFits(out, e.id, p.key, `${p.design}:${p.section}`)))
+      // (As the Design picker does: the guide's corrections held again after the rebuild -- words the user put back to the
+      // brief's original, or typed, stay as they are.)
+      { const before = out; out = applyGuide(applyComposition(out, await library().catch(() => [] as UserMedia[]), { styles: { ...story.styles }, asset: e.id }), before); }
+    const email = out.assets.find(a => a.id === e.id)!, fix = foreignEdits(out, email, new Set((story?.blocks ?? []).map(b => b.id)));
+    if (Object.keys(fix).length) out = { ...out, edits: { ...out.edits, text: { ...out.edits.text, ...fix } } };
+    const list0 = out.assets.find(a => a.id === e.id)?.parts ?? [], hollow = hollowSections(out, e.id, list0, out.edits?.text ?? {}, new Set((story?.blocks ?? []).map(b => b.id)), out.assign ?? {}, out.gifAssign ?? {});
+    const parts = list0.map((p, j) => hollow.has(j) ? { ...p, off: true as const } : p), dup = extraCloser(out, e.id, parts, {});
+    const next = dup >= 0 ? parts.map((p, j) => j === dup ? { ...p, off: true as const } : p) : parts;
+    if (hollow.size || dup >= 0) out = { ...out, assets: out.assets.map(a => a.id === e.id ? { ...a, parts: next } : a) };
+  }
+  return out;
+}
+
 /** The composition in the session's email, in the design picked (each block in that design's style) or in the styles
  *  given (one section restyled). The email's earlier fill is cleared; words typed by hand into a block's role follow it. */
 export function applyComposition(sheet: Sheet, library: UserMedia[], opts: { design?: string; styles?: Record<string, string>; fresh?: boolean; asset?: string } = {}): Sheet {
@@ -365,15 +561,23 @@ export function applyComposition(sheet: Sheet, library: UserMedia[], opts: { des
   if (!story) return sheet;
   const keyOf = (b: string) => first ? b : `${email.id}#${b}`;
   const design = opts.design ?? email.variant ?? 'design-1';
-  const given = opts.styles ?? (opts.design ? stylesFor(design, story.blocks, story.styles ?? {}) : story.styles ?? {});
-  // (A block with no style -- one the composition left out -- takes the design's first of its kind, else any design's;
-  // one with none at all is left out rather than break the email.)
+  const blocks = story.blocks.map(b => effective(b, layout.campaign));
+  const given = opts.styles ?? (opts.design ? stylesFor(design, story.blocks, story.styles ?? {}, layout.campaign) : story.styles ?? {});
+  // (A block's style must be one that can show its words: a stored or given style that can't -- a promo's boxes for a
+  // product's story -- is replaced by one that can: this design's first of its kind, else any design's. A block with no
+  // style, or none that fits at all, is left out rather than break the email.)
+  // (On the first pass -- the plan's styles -- a product row also in a style its product's genders want; a style given
+  // by a restyle, the user's, stays.)
   const lib = styleLibrary(), styles: Record<string, string> = { ...given };
-  for (const b of story.blocks) if (!styles[b.id] || !/:\d+$/.test(styles[b.id])) {
-    const s = lib.find(x => x.design === design && x.kind === b.kind) ?? lib.find(x => x.kind === b.kind);
+  for (const b of blocks) {
+    const now = lib.find(x => x.id === styles[b.id]), b0 = story.blocks.find(x => x.id === b.id) ?? b;
+    const right = (id: string) => !opts.fresh || rowStyleFits(id, b0, layout.campaign);
+    const any = lib.filter(x => x.kind === b.kind && canHold(x.id, b, layout.campaign)), good = any.filter(x => right(x.id)), fits = good.length ? good : any;
+    if (now && now.kind === b.kind && canHold(now.id, b, layout.campaign) && (right(now.id) || !good.length)) continue;
+    const s = fits.find(x => x.design === design) ?? fits[0];
     if (s) styles[b.id] = s.id; else delete styles[b.id];
   }
-  const comp = { ...comp0, blocks: story.blocks.filter(b => styles[b.id]), styles };
+  const comp = { ...comp0, blocks: blocks.filter(b => styles[b.id]), styles };
   const files = docFiles(sheet, library);
   // What it replaces: laid out for the first time (Create: the rules' sections still there), everything of the email's;
   // after that, its story's blocks' own content only -- a section the designer added keeps its words and pictures.
@@ -418,12 +622,21 @@ export function applyComposition(sheet: Sheet, library: UserMedia[], opts: { des
   const assign: Record<string, string> = {}, gif: Record<string, string[]> = {};
   const pic: NonNullable<Sheet['edits']>['pic'] = {}, handGif: Record<string, NonNullable<HandPic['gif']>> = {};
   // (A product block whose product has no picture the campaign may use is off: never a product row with no product.)
-  const usable = (i?: number) => i !== undefined && (layout.campaign.files ?? []).some(f => /product/i.test(f.kind) && f.product === i && !f.offCampaign
+  const usable = (i?: number) => i !== undefined && (layout.campaign.files ?? []).some(f => (/product/i.test(f.kind) || (ROW_TAKES_OWN_LIFESTYLE && /lifestyle/i.test(f.kind))) && f.product === i && !f.offCampaign
     && !barred(f));
   const removed = new Set(layout.removed ?? []);
+  // A product has one row in an email: a block for a product the email already shows a row of (one the designer added, or an
+  // earlier block's) is kept hidden, not added again -- not merged, which would write over the designer's own row. The same
+  // product, by its SKU or its whole name: a men's and a women's, or another colourway, is another product.
+  const shownRows = new Set((email.parts ?? []).filter(p => !p.off && p.product && !blockIds.has(p.key)).map(p => rowProductIndex(layout.campaign, p.product)).filter(i => i >= 0));
   const body: EmailPart[] = comp.blocks.filter(b => !removed.has(keyOf(b.id))).map(b => {
-    const p: EmailPart = { ...partOf(styles[b.id]), key: b.id, ...((b.kind === 'product-row' || b.kind === 'product-spec') && !usable(b.product) ? { off: true as const } : {}) }, id = `${email.id}~${b.id}`;
+    const isRow = b.kind === 'product-row' || b.kind === 'product-spec', dup = isRow && b.product !== undefined && shownRows.has(b.product);
+    if (isRow && b.product !== undefined && !dup && usable(b.product)) shownRows.add(b.product);
+    const p: EmailPart = { ...partOf(styles[b.id]), key: b.id, ...(isRow && (dup || !usable(b.product)) ? { off: true as const, auto: true as const } : {}) }, id = `${email.id}~${b.id}`;
     const f = fitTo(layout.campaign, b, containersOf(partOf(styles[b.id])), used, overrides[keyOf(b.id)], { blocked, family, gifs, hero, keep: opts.fresh ? [] : before(id), spareLandscape: true });
+    // (A header's button the brief's call to action, a product row's two a pair that reads together -- not the plan's "Shop Now".)
+    const buttons = containersOf(partOf(styles[b.id])).filter(x => x.kind === 'button').map(x => x.slot), said = blockButtons(sheet, b, buttonsIn(partOf(styles[b.id])));
+    if (said) buttons.forEach((slot, i) => { f.text[slot] = { shown: said[i] ?? said[0] }; });
     for (const [slot, t] of Object.entries(f.text)) { const k = `${id}/${slot}`; text[k] = t.shown; fillText[k] = t.shown;
       if (t.brief) briefText[k] = t.brief;
       if (t.claude && t.brief && t.brief !== t.shown) aiFit[k] = { from: t.brief, text: t.shown, design, reworded: true }; }
@@ -434,11 +647,16 @@ export function applyComposition(sheet: Sheet, library: UserMedia[], opts: { des
     Object.assign(pic, h.pic); Object.assign(handGif, h.gif);
     return p;
   });
+  Object.assign(text, foreignEdits(sheet, email, blockIds, fresh, text));
+  const closerOff = (list0: EmailPart[]) => {
+    const words = { ...sheet.edits?.text, ...text }, hollow = hollowSections(sheet, email.id, list0, words, blockIds, { ...sheet.assign, ...assign }, { ...sheet.gifAssign, ...gif });
+    const list = list0.map((p, j) => hollow.has(j) ? { ...p, off: true as const } : p), i = extraCloser(sheet, email.id, list, words);
+    return i < 0 ? list : list.map((p, j) => j === i ? { ...p, off: true as const } : p); };
   return { ...sheet, updatedAt: new Date().toISOString(),
     layout: { ...layout, composition: first ? { ...comp0, styles } : { ...comp0, emails: { ...comp0.emails, [email.id]: { ...story, styles } } },
       overrides, briefText, hand },
     // (Its subject line and preview: the brief's own, verbatim, where it gives them -- else what it had.)
-    assets: sheet.assets.map(x => x.id === email.id ? { ...x, variant: design, parts: arrange(fresh ? undefined : email.parts, body, own),
+    assets: sheet.assets.map(x => x.id === email.id ? { ...x, variant: design, parts: closerOff(arrange(fresh ? undefined : email.parts, body, own)),
       copy: { ...x.copy, ...(lineOf(layout.campaign, /^subject/i) ? { subject: lineOf(layout.campaign, /^subject/i) } : {}), ...(lineOf(layout.campaign, /^(preview|pre-?header)/i) ? { preview: lineOf(layout.campaign, /^(preview|pre-?header)/i) } : {}) } } : x),
     edits: { ...sheet.edits, text: { ...strip(sheet.edits?.text), ...text }, pic: { ...strip(sheet.edits?.pic), ...pic }, gif: { ...strip(sheet.edits?.gif), ...handGif } },
     assign: { ...strip(sheet.assign), ...assign }, gifAssign: { ...strip(sheet.gifAssign), ...gif },
@@ -656,6 +874,14 @@ export function applyCampaign(sheet: Sheet, library: UserMedia[]): Sheet {
 }
 
 /** An email's story in a composed campaign (the first email's is the composition's own), or none. */
+/** Whether a style (design:section) can show a composed email's block (the part's key): the Style menu offers only these,
+ *  and a section turned back on in one that can't is restyled (Studio setParts). Any part that isn't a block: yes. */
+export function styleFits(sheet: Sheet, emailId: string, key: string, style: string): boolean {
+  const b = key ? storyOf(sheet, emailId)?.blocks.find(x => x.id === key) : undefined;
+  if (!b) return true;
+  const c = sheet.layout?.campaign, e = effective(b, c);
+  return styleLibrary().some(x => x.id === style && x.kind === e.kind) && canHold(style, e, c);
+}
 export function storyOf(sheet: Sheet, emailId: string): Story | undefined {
   const comp = sheet.layout?.composition, first = sheet.assets.find(a => a.format === 'email-body');
   return !comp ? undefined : emailId === first?.id ? comp : comp.emails?.[emailId];
@@ -679,7 +905,8 @@ function arrange(was: EmailPart[] | undefined, body: EmailPart[], own: EmailPart
   const byKey = new Map(body.map(p => [p.key, p])), placed = new Set<string>();
   const middle = was.flatMap(p => {
     const b = p.key ? byKey.get(p.key) : undefined;
-    if (b) { placed.add(b.key); return [p.off ? { ...b, off: true as const } : b]; }
+    // (A section the designer hid stays theirs: hidden, and not marked as the composition's, whatever the composition says.)
+    if (b) { placed.add(b.key); return [p.off && !p.auto ? { ...b, off: true as const, auto: undefined } : b]; }
     return ['notes', 'nav', 'footer'].includes(kind(p)) || !cdpSectionOf(p) ? [] : [p];
   });
   return [...head, ...middle, ...body.filter(p => !placed.has(p.key)), ...foot];

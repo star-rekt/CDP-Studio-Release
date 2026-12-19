@@ -4,11 +4,12 @@
  *  its own (on Cardiff's hero, the GIF's frames lie over it), so a click on
  *  any bare part of the hero -- not on a photo, a logo, a line of copy or a
  *  button -- selects it. */
-import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { FeedCtx } from '../../../edit/feed';
 import { Picture } from '../../../edit/Picture';
 import { useEdits, moveOf, sizeOf } from '../../../edit/store';
 import { canvasZoom, pick } from '../../../edit/Editable';
+import { holdOf, type Hold } from '../../../edit/anchor';
 import { CopyBlock } from '../../../edit/autoPlace';
 import type { Zone } from '../../../model/compose';
 
@@ -50,6 +51,8 @@ function useWordsDrag(id: string) {
   const api = useEdits();
   return (e: MouseEvent) => {
     if (api.mode !== 'edit' || e.button !== 0 || !(e.target as Element).closest?.('.ed')) return;
+    // (Alt, Shift or Cmd held: the button's drag alone, not the words' own move under it.)
+    if (e.altKey || e.shiftKey || e.metaKey) e.stopPropagation();
     const x0 = e.clientX, y0 = e.clientY, { dx, dy } = moveOf(api.edits, id), z = canvasZoom(e.currentTarget) || 1;
     let dragging = false;
     const move = (m: globalThis.MouseEvent) => {
@@ -65,12 +68,15 @@ function useWordsDrag(id: string) {
 
 /** A button -- its pill or picture, its label, an arrow -- moved as one: a drag on it (not on
  *  its words, which stay editable; Alt-drag moves from them too). */
+/** A button that resizes itself (the story's link sticker, grown round its words) calls this to have its hit box measured again. */
+export const Remeasure = createContext<() => void>(() => {});
 export function CdpMove({ id, children }: { id: string; children: ReactNode }) {
   const api = useEdits(), wrap = useRef<HTMLDivElement>(null), words = useWordsDrag(id);
   const on = api.mode === 'edit', picked = api.selected === id;
   const mv = moveOf(api.edits, id), sc = sizeOf(api.edits, id);
   // What it holds, measured: the board's layers take no clicks, so the button's own area is a hit box under its words
   // -- a press on the pill or the arrow selects and drags the button, a press on its words edits them.
+  const again = useRef<() => void>(() => {}), remeasure = useCallback(() => again.current(), []);
   const [area, setArea] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const el = wrap.current; if (!el) return;
@@ -96,9 +102,12 @@ export function CdpMove({ id, children }: { id: string; children: ReactNode }) {
       const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top));
       const r = Math.max(...rs.map(r => r.right)), b = Math.max(...rs.map(r => r.bottom));
       // In the wrapper's own px, before its move and size.
-      setArea({ left: (l - o.left) / z / sc, top: (t - o.top) / z / sc, width: (r - l) / z / sc, height: (b - t) / z / sc });
+      const next = { left: (l - o.left) / z / sc, top: (t - o.top) / z / sc, width: (r - l) / z / sc, height: (b - t) / z / sc };
+      setArea(a => a && Math.abs(a.left - next.left) < .5 && Math.abs(a.top - next.top) < .5 && Math.abs(a.width - next.width) < .5
+        && Math.abs(a.height - next.height) < .5 ? a : next);
     };
     measure(); void document.fonts?.ready.then(measure);
+    again.current = measure;
   }, [sc]); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = (e: MouseEvent) => {
     if (!on) return;
@@ -109,15 +118,23 @@ export function CdpMove({ id, children }: { id: string; children: ReactNode }) {
     const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
   };
-  const origin = area ? `${area.left + area.width / 2}px ${area.top + area.height / 2}px` : '0 0';
-  return <div ref={wrap} data-id={id} onMouseDownCapture={words} className={'mv' + (on ? ' on' : '') + (picked ? ' picked' : '')}
+  // About the point it holds still: its middle where it's centred in its room, its left or right edge where it keeps
+  // that (the user, 2026-12-18: scaled things must stay where they're aligned).
+  const [held, setHeld] = useState<Hold>({ x: .5, y: .5 });
+  useLayoutEffect(() => {
+    const el = wrap.current; if (!el || !area || sc === 1) return;
+    const h = holdOf(el, canvasZoom(el) || 1, `translate(${mv.dx}px, ${mv.dy}px)`, area);
+    if (h.x !== held.x || h.y !== held.y) setHeld(h);
+  });
+  const origin = area ? `${area.left + area.width * held.x}px ${area.top + area.height * held.y}px` : '0 0';
+  return <div ref={wrap} data-id={id} data-scaled={sc !== 1 || undefined} onMouseDownCapture={words} className={'mv' + (on ? ' on' : '') + (picked ? ' picked' : '')}
     style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, transformOrigin: origin,
       transform: `translate(${mv.dx}px, ${mv.dy}px)${sc !== 1 ? ` scale(${sc})` : ''}` }}>
     {area && <div data-hit="" onMouseDown={drag} onClick={e => e.stopPropagation()}
       title={on ? 'Drag to move the button · size in the editor panel' : undefined}
       style={{ position: 'absolute', ...area, pointerEvents: on ? 'auto' : 'none', cursor: on ? 'move' : undefined,
         outline: picked ? '2px solid #3b82f6' : undefined }} />}
-    {children}
+    <Remeasure.Provider value={remeasure}>{children}</Remeasure.Provider>
   </div>;
 }
 
@@ -133,6 +150,13 @@ export function CdpCopyBlock({ id, children }: { id: string; children: ReactNode
 export function CdpButton({ id, children, style }: { id: string; children: ReactNode; style?: CSSProperties }) {
   const api = useEdits(), on = api.mode === 'edit', picked = api.selected === id, words = useWordsDrag(id);
   const mv = moveOf(api.edits, id), sc = sizeOf(api.edits, id);
+  // Scaled about the point it holds still (centred stays centred, left stays left, right stays right).
+  const box = useRef<HTMLDivElement>(null), [held, setHeld] = useState<Hold>({ x: .5, y: .5 });
+  useLayoutEffect(() => {
+    const el = box.current; if (!el || sc === 1) return;
+    const h = holdOf(el, canvasZoom(el) || 1, `translate(${mv.dx}px, ${mv.dy}px)`);
+    if (h.x !== held.x || h.y !== held.y) setHeld(h);
+  });
   const drag = (e: MouseEvent) => {
     if (!on) return;
     e.preventDefault(); e.stopPropagation();
@@ -142,9 +166,9 @@ export function CdpButton({ id, children, style }: { id: string; children: React
     const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
   };
-  return <div data-id={id} onMouseDownCapture={words} className={'mv' + (on ? ' on' : '') + (picked ? ' picked' : '')}
+  return <div ref={box} data-id={id} data-scaled={sc !== 1 || undefined} onMouseDownCapture={words} className={'mv' + (on ? ' on' : '') + (picked ? ' picked' : '')}
     style={{ position: 'relative', display: 'inline-block', flex: 'none', ...style,
-      transform: `translate(${mv.dx}px, ${mv.dy}px)${sc !== 1 ? ` scale(${sc})` : ''}` }}>
+      transformOrigin: `${held.x * 100}% ${held.y * 100}%`, transform: `translate(${mv.dx}px, ${mv.dy}px)${sc !== 1 ? ` scale(${sc})` : ''}` }}>
     <div data-hit="" onMouseDown={drag} onClick={e => e.stopPropagation()}
       title={on ? 'Drag to move the button · size in the editor panel' : undefined}
       style={{ position: 'absolute', inset: 0, pointerEvents: on ? 'auto' : 'none', cursor: on ? 'move' : undefined,

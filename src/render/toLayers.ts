@@ -505,6 +505,8 @@ export function toLayers(root: HTMLElement): { layers: Layer[]; fonts: string[] 
       return;
     }
 
+    // A "logo needed" stand-in (model/brandLogos.ts logoNeeded) is the studio's note, never a picture to hand over.
+    if (el instanceof HTMLImageElement && el.src.includes('data-logo-needed')) return;
     if (el instanceof HTMLImageElement) {
       // The picture as drawn: its own box and turn, the artwork fitted in it
       // by its object-fit and object-position. Whatever crops it -- the

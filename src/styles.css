@@ -305,3 +305,7 @@ body.shot #root{display:inline-block}
 .fl-cell>*{grid-area:1/1}
 /* A backdrop slot's own drawings (its photo, its outline) fill the height its frame's content gives the cell. */
 .fl-fill>:not([data-layer]){height:100%!important}
+/* A scaled logo, graphic or button is never cut off or covered (the user, 2026-12-18: a logo scaled up went behind the
+   copy): the layer frames round it stop clipping and are drawn over the layers after them. */
+[data-layer]:has([data-scaled]){overflow:visible!important;z-index:5}
+[data-scaled]{z-index:5}

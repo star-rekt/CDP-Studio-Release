@@ -48,6 +48,8 @@ export const BriefFiles = createContext<{ files: string[]; order: string[];
   gifAssign?: Record<string, string[]> } | null>(null);
 /** The GIF each slot was fed when last drawn, by slot id: for its panel, which is drawn apart from the asset. */
 export const fedGifs = new Map<string, GifRecipe>();
+/** Each asset's chosen design, by asset id: a PLP card's files draw the desktop card's own picture and words (PlpFiles.tsx). */
+export const AssetVariants = createContext<Record<string, string>>({});
 /** The feed for the asset being drawn (One.tsx). */
 export const FeedCtx = createContext<Feed | null>(null);
 
@@ -107,7 +109,8 @@ export function briefFeed(library: UserMedia[], files: string[], order: string[]
     assigned: slot => !!chosen(slot),
     whole: slot => { const m = assign[slot] ? library.find(x => x.id === assign[slot]) : undefined; return !!m && kindOf(m) === 'product'; },
     // An uploaded logo can't be recoloured, so one made for the ground comes first, then a vector.
-    logoTone: tone => logos.find(m => reads[m.id]?.tone === tone || (m.tags.includes('from:figma-logos') && new RegExp(`·\\s*${tone}$`, 'i').test(m.name)))?.file,
+    // (Never a wordmark set from the brand's name -- a stand-in, not a logo file to hand over.)
+    logoTone: tone => logos.filter(m => !m.tags.includes('wordmark')).find(m => reads[m.id]?.tone === tone || (m.tags.includes('from:figma-logos') && new RegExp(`·\\s*${tone}$`, 'i').test(m.name)))?.file,
     logo: dark => [...logos].sort((a, b) =>
       (+(b.tags.includes('reversed') === dark) - +(a.tags.includes('reversed') === dark)) || (+b.vector - +a.vector))[0]?.file,
   };

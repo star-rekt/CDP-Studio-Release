@@ -202,6 +202,8 @@ export type PageShot = Wait & {
 export type Page = {
   eval(js: string, wait?: Wait): Promise<unknown>;
   screenshot(opts?: PageShot): Promise<Buffer>;
+  /** The window's size, changed (a page kept open for the next asset). */
+  resize(w: number, h: number): Promise<void>;
   /** What Chrome has said on stderr; the tail of a failure's message. */
   stderr(): string;
   close(): Promise<void>;
@@ -229,13 +231,15 @@ const watchExit = () => {
     process.on(sig, () => { reap(); process.exit(128 + ({ SIGINT: 2, SIGTERM: 15, SIGHUP: 1 })[sig]); });
 };
 
-export async function openPage(url: string, w: number, h: number): Promise<Page> {
+export async function openPage(url: string, w: number, h: number, early = false, keep?: string): Promise<Page> {
   const bin = chrome();
   if (!bin) throw new Error('no Chrome on this machine');
 
   const until = Date.now() + 40_000;
-  const profile = join(tmpdir(), `sac-shot-${process.pid}-${Math.random().toString(36).slice(2)}`);
-  rmSync(profile, { recursive: true, force: true });
+  // (`keep`: a profile folder that stays between calls, so the studio's files are in Chrome's cache the next time.)
+  const profile = keep ?? join(tmpdir(), `sac-shot-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  if (!keep) rmSync(profile, { recursive: true, force: true });
+  else rmSync(join(profile, 'DevToolsActivePort'), { force: true });
 
   const p = spawn(bin, [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
@@ -262,7 +266,7 @@ export async function openPage(url: string, w: number, h: number): Promise<Page>
     // writing its profile out, so a concurrent batch hits ENOTEMPTY here --
     // which threw out of `finally` and turned four good screenshots into one
     // failed asset.
-    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
+    try { if (!keep) rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
     catch { /* a temp directory left behind is not worth failing over */ }
   };
 
@@ -279,7 +283,8 @@ export async function openPage(url: string, w: number, h: number): Promise<Page>
       { width: Math.round(w), height: Math.max(600, Math.min(Math.round(h), 2000)),
         deviceScaleFactor: 1, mobile: false });
 
-    const loaded = live.once('Page.loadEventFired', 20_000);
+    // (`early`: not the load event, which waits for every picture of a long sheet: the caller waits for what it needs itself.)
+    const loaded = live.once(early ? 'Page.domContentEventFired' : 'Page.loadEventFired', 20_000);
     await live.send('Page.navigate', { url });
     await loaded;
 
@@ -300,6 +305,7 @@ export async function openPage(url: string, w: number, h: number): Promise<Page>
         if (!shot?.data) throw new PageError('Chrome returned no image');
         return Buffer.from(shot.data, 'base64');
       },
+      async resize(w2, h2) { await live.send('Emulation.setDeviceMetricsOverride', { width: Math.round(w2), height: Math.max(600, Math.min(Math.round(h2), 2000)), deviceScaleFactor: 1, mobile: false }); },
       stderr: () => stderr,
       close,
     };

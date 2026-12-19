@@ -16,6 +16,7 @@ import { buildSheet } from '../src/sheet/build';
 import { cdpFill, unplacedLines } from '../src/sheet/cdpFill';
 import { deliverableFormats, type Content } from '../src/model/briefContent';
 import { readCdpBrief } from '../src/model/cdpBrief';
+import { productTitles, cleanProductName } from '../src/model/productName';
 import { cdpOwnParts, cdpSectionOf, cdpDesign } from '../src/render/templates/cdp-campaigns/sections';
 import { describeSection, textRolesOf, slotJobsOf, houseWords } from '../src/render/templates/cdp-campaigns/understand';
 import { pictureSlots, productFiles } from '../src/sheet/cdpFill';
@@ -96,6 +97,11 @@ for (const f of files) {
   }
   // 2. The email's subject and preview: the brief's own, or empty.
   const brief = norm(fx.brief.text);
+  // A product title in the app's one pattern (productTitles: "Radical Pro W Boot" -> "Radical Pro Boot - Women's") is the
+  // brief's product name, its gender as a suffix.
+  const unsex = (x: string) => norm(x.replace(/\s+-\s+(?:Men'?s|Women'?s)$/i, ''));
+  const titled = new Set(productTitles((fx.content.products ?? []).map(x => ({ name: cleanProductName(x.name) })), fx.content.brand)
+    .filter((t): t is string => !!t).map(unsex));
   for (const a of filled.assets.filter(x => x.format === 'email-body')) for (const k of ['subject', 'preview'] as const) {
     const v = a.copy[k];
     if (v && !brief.includes(norm(v))) say(`the email's ${k} "${v.slice(0, 60)}" isn't the brief's`);
@@ -138,7 +144,7 @@ for (const f of files) {
       // (a) No other campaign's words: each line the brief's, a house label, a placeholder, a button the rules name, or empty.
       for (const r of roles) {
         const v = now(r.field, r.chars).trim(); decided.texts++;
-        const ok = !v || brief.includes(norm(v)) || houseWords(v) || /^\[[^\]]+\]$/.test(v) || norm(v) === norm(fx.content.brand)
+        const ok = !v || brief.includes(norm(v)) || titled.has(unsex(v)) || houseWords(v) || /^\[[^\]]+\]$/.test(v) || norm(v) === norm(fx.content.brand)
           || /^shop( all| the| men's| women's)?\b/i.test(v) && words(norm(v)).every(w => brief.includes(w) || /^(shop|all|the|now|men's|women's|mens|womens)$/.test(w))
           || (r.role === 'callout' && (fx.content.products ?? []).some(x => (x.features ?? []).some(f => norm(v).includes(norm(f.name)))));
         if (!ok) sayIn(tag, `${what.name.split(' · ')[0]} (${p.design}:${p.section}) keeps words not the brief's: "${v.slice(0, 50)}" (${r.role})`);

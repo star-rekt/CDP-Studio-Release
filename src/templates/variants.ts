@@ -5,10 +5,11 @@ import { describeSection, ROLE_NAMES } from '../render/templates/cdp-campaigns/u
 
 /** A CDP email's name by its structure: "Design 4 · Header, 2 product rows, banner" (its nav and footer left out). */
 function structureName(design: string): string {
-  const roles = cdpOwnParts(design).map(p => describeSection(p).role).filter(r => r !== 'nav' && r !== 'footer');
+  // (By the name shown: a spec, a banner and a sale banner are all a "Section".)
+  const roles = cdpOwnParts(design).map(p => describeSection(p).role).filter(r => r !== 'nav' && r !== 'footer').map(r => ROLE_NAMES[r]);
   const runs: { role: string; n: number }[] = [];
   for (const r of roles) { const last = runs[runs.length - 1]; if (last?.role === r) last.n++; else runs.push({ role: r, n: 1 }); }
-  const name = (r: string, n: number) => { const w = ROLE_NAMES[r as keyof typeof ROLE_NAMES] ?? r; return n > 1 ? `${n} ${w.toLowerCase()}s` : w; };
+  const name = (w: string, n: number) => n > 1 ? `${n} ${w.toLowerCase()}s` : w;
   return `Design ${design.replace(/^design-/, '')} · ${runs.map((x, i) => i ? name(x.role, x.n).replace(/^[A-Z]/, c => c.toLowerCase()) : name(x.role, x.n)).join(', ')}`;
 }
 

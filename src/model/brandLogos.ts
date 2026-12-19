@@ -49,3 +49,43 @@ export async function wordmarkLogos(brand: string, tags: string[]): Promise<User
   }
   return out;
 }
+
+/** A stand-in for a logo nobody has supplied, naming the brand and what's wanted -- shown in a logo slot in place of the
+ *  template's own brand (a board's Rossignol in a Kavu campaign). Never exported (toLayers.ts reads the marker). A
+ *  data URL for the slot, so a logo picked by hand replaces it like any other. */
+export const logoNeeded = (brand: string) => {
+  const name = brand.replace(/[<&>"]/g, ''), w = Math.max(360, Math.round((name.length + 12) * 26));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" data-logo-needed="1" viewBox="0 0 ${w} 80" width="${w}" height="80"><rect x="3" y="3" width="${w - 6}" height="74" rx="10" fill="none" stroke="#8A8A8A" stroke-width="4" stroke-dasharray="14 8"/>`
+    + `<text x="${w / 2}" y="52" text-anchor="middle" font-family="Flama, 'Aktiv Grotesk', Helvetica, Arial, sans-serif" font-weight="700" font-size="38" fill="#8A8A8A">${name} logo needed</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
+export type Library = { black?: string; white?: string; /** Why the library gave nothing (said under the placeholder), else undefined. */ why?: string };
+const figma = new Map<string, Promise<Library>>();
+/** The brand's solid black and white logos from the Figma logo library (server/figmaLogos.ts), as files: its variants
+ *  named black and white (a lockup's colour after "·"), once per brand. A failure is said (`why`) and never kept: the
+ *  library asked again next time (a token added since, the network back). */
+export function figmaLogos(brand: string) {
+  const key = norm(brand);
+  if (!figma.has(key)) figma.set(key, (async (): Promise<Library> => {
+    const r = await fetch('/api/figma-logos');
+    if (!r.ok) {
+      const said = await r.json().then((j: { error?: string }) => j.error).catch(() => undefined);
+      return { why: r.status === 503 ? 'the Figma logo library needs a Figma token' : `the Figma logo library failed (${said ?? r.status})` };
+    }
+    const items = ((await r.json()).items ?? []) as LogoItem[];
+    const mine = items.filter(i => norm(i.brand) === key);
+    if (!mine.length) return { why: `no ${brand} in the Figma logo library` };
+    const out: Library = {};
+    // (Both tones at once: the server fetches a logo from Figma the first time it's asked for, which can take a while.)
+    await Promise.all((['black', 'white'] as const).map(async tone => {
+      const i = mine.find(x => new RegExp(`(^|[=·\\s])${tone}$`, 'i').test(x.variant.trim()));
+      if (!i) return;
+      const res = await fetch(`/api/figma-logos/full/${encodeURIComponent(i.id)}`);
+      if (res.ok) out[tone] = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(await res.text())))}`;
+    }));
+    return out;
+  })().catch((e: unknown): Library => ({ why: `the Figma logo library could not be reached (${e instanceof Error ? e.message : String(e)})` }))
+    .then(x => { if (x.why) figma.delete(key); return x; }));
+  return figma.get(key)!;
+}
